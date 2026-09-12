@@ -786,8 +786,10 @@ const UI = {
     this.picked = false;
     this.show('levelup');
     const el = this.screens.levelup;
-    el.querySelector('.lvl-title').textContent = Lang.t(info.chest ? 'lvl.cacheTitle' : 'lvl.title');
-    el.querySelector('.lvl-sub').textContent = info.chest ? Lang.t('lvl.cacheSub') : Lang.t('lvl.sub', { n: info.level });
+    const titleKey = info.anomaly ? 'anom.title' : info.chest ? 'lvl.cacheTitle' : 'lvl.title';
+    el.querySelector('.lvl-title').textContent = Lang.t(titleKey);
+    el.querySelector('.lvl-sub').textContent = info.anomaly ? Lang.t('anom.sub')
+      : info.chest ? Lang.t('lvl.cacheSub') : Lang.t('lvl.sub', { n: info.level });
     this.renderCards();
   },
 
@@ -800,6 +802,7 @@ const UI = {
       const r = RARITY[card.rarity];
       let iconColor = r.color;
       if (card.type === 'weapon' || card.type === 'weaponLevel' || card.type === 'evolve') iconColor = WEAPON_DEFS[card.id].color;
+      if (card.type === 'anomaly') iconColor = ANOMALY_DEFS[card.id].color;
       html += '<div class="card r-' + card.rarity + (card.type === 'evolve' ? ' evolve' : '') + '" data-action="pick-card" data-index="' + i + '" style="--i:' + i + ';--rc:' + r.color + '">' +
         '<div class="card-shine"></div>' +
         '<div class="card-top"><span class="rarity">' + r.name + '</span>' + (info.badge ? '<span class="badge">' + info.badge + '</span>' : '') + '</div>' +
@@ -816,7 +819,8 @@ const UI = {
     const rerolls = Game.run.rerolls;
     rr.textContent = Lang.t('lvl.reroll', { n: rerolls });
     rr.disabled = rerolls <= 0;
-    rr.style.display = Progression.meta('reroll') > 0 ? '' : 'none';
+    const isAnomaly = this.levelCards.length && this.levelCards[0].type === 'anomaly';
+    rr.style.display = !isAnomaly && Progression.meta('reroll') > 0 ? '' : 'none';
     el.querySelector('.lvl-hint').textContent = Lang.t('lvl.hint', { n: this.levelCards.length }) + (Progression.meta('reroll') ? Lang.t('lvl.hintReroll') : '');
   },
 

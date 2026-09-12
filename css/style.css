@@ -1017,3 +1017,6 @@ input[type='range']::-moz-range-thumb {
 .transfer-box:focus { outline: none; border-color: #29e7ff; }
 .transfer-note { margin-top: 10px; font-size: 12px; line-height: 1.5; color: #5dff9a; min-height: 1em; }
 .transfer-note.warn { color: #ff6b6b; }
+
+.c-danger { color: #ff6b6b; }
+.card-desc b.c-danger { display: block; margin-bottom: 6px; }

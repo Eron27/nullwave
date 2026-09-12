@@ -471,7 +471,7 @@ const Enemies = {
       id: ++this.nextId, type, def: d,
       x, y, vx: 0, vy: 0, kx: 0, ky: 0,
       r: d.r * (elite ? 1.4 : 1),
-      speed: d.speed * U.rand(0.92, 1.08) * (elite ? 1.1 : 1) * (1 + (g.run ? g.run.district : 0) * 0.06),
+      speed: d.speed * U.rand(0.92, 1.08) * (elite ? 1.1 : 1) * (1 + (g.run ? g.run.district : 0) * 0.06) * (1 + Anomalies.mod(g, 'enemySpeed')),
       maxHp: d.hp * hpScale * (elite ? d.eliteHp || 6 : 1), hp: 1,
       contact: d.contact * g.enemyDmgScale() * (elite ? 1.4 : 1),
       xp: d.xp * (elite ? 12 : 1),

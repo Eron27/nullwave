@@ -97,6 +97,7 @@ const Contracts = {
   updateBeacon(dt, g) {
     const d = g.director;
     if (!d || d.stage !== 'waves') return;
+    if (Anomalies.mod(g, 'noContracts')) return;
     if (!this.beacon) {
       this.nextT -= dt;
       if (this.nextT > 0) return;

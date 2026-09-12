@@ -46,7 +46,7 @@ Some browsers restrict pages opened directly from disk. In that case:
 | **F** | Toggle auto-fire |
 | **Space** | Dash (you are invulnerable while dashing) |
 | **E** | Active ability (costs energy, has a cooldown) |
-| **Esc** | Pause menu |
+| **P** / **Esc** | Pause menu |
 | **1 – 4** | Choose an upgrade card |
 | **R** | Reroll upgrade cards (after unlocking rerolls) |
 
@@ -67,6 +67,25 @@ Some browsers restrict pages opened directly from disk. In that case:
 - **Elites** drop a *Signal Cache* with a guaranteed rare-or-better upgrade.
 - A **contract beacon** drops in every minute or so. Walk into it to accept an optional timed job.
 - After a boss falls, walk into the **Signal Gate** to enter the next district.
+
+---
+
+## Signal Anomalies
+
+Every district after the first opens with a **Signal Anomaly**: three cards, pick one, no skipping. Each makes that district harder in a specific way and pays a reward that lasts for the **rest of the run** and stacks with every anomaly you take.
+
+| Anomaly | Cost, this district only | Permanent reward |
+| --- | --- | --- |
+| **Overclocked** | Enemies move 25% faster | +12% damage |
+| **Hardened** | Enemies have 45% more health | One extra upgrade choice |
+| **Brittle Frame** | You take 30% more damage | +25% experience |
+| **Blackout** | Your sensors are dimmed, you see far less | +40% pickup range, +30% Data Shards |
+| **Signal Silence** | No contract beacons reach you | Instant level plus 45 Data Shards |
+| **Volatile** | Destroyed enemies detonate | +18% area and projectile size |
+| **Hunted** | An elite hunter stalks you all district | +10% attack speed, +5% critical chance |
+| **Drained** | Maximum health reduced by 20% | +2.5 health regeneration per second |
+
+Take the one your build can absorb: a tank shrugs off Brittle Frame, a fast evasive build barely notices Overclocked.
 
 ---
 
@@ -103,9 +122,10 @@ Completing one pays Data Shards, experience, health and, on the harder jobs, a S
 - **English and German interface**, picked from your browser language and switchable in Settings
 - **16:9, 21:9 (ultrawide) or fill-the-window** aspect ratio, plus an FPS limit and a scanline toggle
 - **8 contract types** that drop into every district as optional timed side jobs
+- **8 Signal Anomalies** — a forced risk/reward choice at the start of every district after the first
 - **Automatic effects quality** that steps detail down on slow machines and back up when there is room
 - **Overdrive and Mastery upgrades** so level-ups stay meaningful once everything else is maxed out
-- Procedural sound effects and generative synth music with separate volume sliders
+- Procedural sound effects and **adaptive generative music**: eight-chord progressions, a melody line, and an arrangement that thins out while you explore and fills in as the fight escalates
 - Screen shake, hit flashes, critical hits, damage numbers, kill streaks, particles, glitch effects
 
 ---
@@ -171,6 +191,7 @@ nullwave/
 │   ├── weapons.js      the 8 weapons and their evolutions
 │   ├── upgrades.js     level-up upgrade pool and rarity rolls
 │   ├── contracts.js    optional timed side contracts during a run
+│   ├── anomalies.js    per-district risk/reward modifiers
 │   ├── enemies.js      enemy types, behaviours and sprites
 │   ├── bosses.js       The Warden, The Swarm Mind and NULL
 │   ├── ui.js           menus, level-up cards and the in-game HUD

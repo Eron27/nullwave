@@ -163,6 +163,7 @@ const Upgrades = {
   },
 
   info(card, p) {
+    if (card.type === 'anomaly') return Anomalies.info(card);
     switch (card.type) {
       case 'passive': {
         const d = UPGRADE_DEFS[card.id];
@@ -200,6 +201,7 @@ const Upgrades = {
   },
 
   apply(p, g, card) {
+    if (card.type === 'anomaly') { Anomalies.choose(g, card.id); return; }
     switch (card.type) {
       case 'passive': {
         const d = UPGRADE_DEFS[card.id];

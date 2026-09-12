@@ -44,7 +44,7 @@ Keine Installation, kein Konto, keine Internetverbindung nötig. Grafik, Sound u
 | **F** | Dauerfeuer an/aus |
 | **Leertaste** | Dash (dabei unverwundbar) |
 | **E** | Aktive Fähigkeit (kostet Energie, hat Abklingzeit) |
-| **Esc** | Pausemenü |
+| **P** / **Esc** | Pausemenü |
 | **1 – 4** | Upgrade-Karte wählen |
 | **R** | Karten neu würfeln (wenn freigeschaltet) |
 
@@ -66,6 +66,25 @@ Keine Installation, kein Konto, keine Internetverbindung nötig. Grafik, Sound u
 - Etwa jede Minute fällt ein **Auftrags-Beacon** in den Bezirk. Lauf hinein, um einen freiwilligen Auftrag auf Zeit anzunehmen.
 - Nach einem Boss betrittst du das **Signaltor** und gelangst in den nächsten Bezirk.
 - Ist ein Upgrade voll ausgebaut, verschwindet es aus der Auswahl. Dafür können **Meisterschaften** (legendär, verstärken den Effekt stark) und unbegrenzt wiederholbare **Overdrive**-Upgrades erscheinen.
+
+---
+
+## Signalanomalien
+
+Jeder Bezirk ab dem zweiten beginnt mit einer **Signalanomalie**: drei Karten, eine wählen, überspringen geht nicht. Jede erschwert genau diesen Bezirk und zahlt dafür eine Belohnung, die für den **restlichen Run** gilt und sich mit jeder weiteren Anomalie stapelt.
+
+| Anomalie | Preis, nur dieser Bezirk | Dauerhafte Belohnung |
+| --- | --- | --- |
+| **Übertaktet** | Gegner bewegen sich 25 % schneller | +12 % Schaden |
+| **Gehärtet** | Gegner haben 45 % mehr Leben | Eine zusätzliche Upgrade-Auswahl |
+| **Brüchiger Rahmen** | Du nimmst 30 % mehr Schaden | +25 % Erfahrung |
+| **Blackout** | Deine Sensoren sind gedämpft, du siehst deutlich weniger | +40 % Aufsammelreichweite, +30 % Datensplitter |
+| **Signalstille** | Keine Auftrags-Beacons erreichen dich | Sofort eine Stufe und 45 Datensplitter |
+| **Instabil** | Zerstörte Gegner detonieren | +18 % Wirkungsbereich und Projektilgröße |
+| **Gejagt** | Ein Elite-Jäger verfolgt dich den ganzen Bezirk | +10 % Angriffstempo, +5 % Kritchance |
+| **Ausgezehrt** | Maximales Leben um 20 % reduziert | +2,5 Lebensregeneration pro Sekunde |
+
+Nimm die, die dein Build wegsteckt: Ein Panzer lacht über Brüchiger Rahmen, ein schnelles Ausweich-Build merkt Übertaktet kaum.
 
 ---
 
@@ -99,11 +118,12 @@ Ein erfüllter Auftrag bringt Datensplitter, Erfahrung, Leben und bei den schwer
 - **6 aktive Fähigkeiten**: EMP-Stoß, Blinkschlag, Festungsprotokoll, Nanitenschub, Zeitdehnung, Orbitalschlag
 - **17 permanente Upgrades** sowie Waffen und Fähigkeiten, gekauft mit Datensplittern
 - **8 Auftragstypen**, die als freiwillige Nebenaufgaben auf Zeit in jeden Bezirk fallen
+- **8 Signalanomalien** — eine erzwungene Risiko-Entscheidung zu Beginn jedes Bezirks ab dem zweiten
 - **Automatische Effektqualität**, die auf langsamen Rechnern herunterregelt und wieder hochgeht, sobald Luft ist
 - **21 Achievements** und eine Statistikseite
 - **Deutsch und Englisch**, automatisch nach Browsersprache, umschaltbar in den Einstellungen
 - **16:9, 21:9 (Ultrawide) oder Fenster füllen**, dazu FPS-Limit und abschaltbare Scanlines
-- Prozedurale Soundeffekte und Synth-Musik mit getrennten Lautstärkereglern
+- Prozedurale Soundeffekte und **adaptive Musik**: achttaktige Akkordfolgen, eine Melodielinie und ein Arrangement, das beim Erkunden ausdünnt und im Gefecht aufmacht
 
 ---
 
@@ -170,6 +190,7 @@ nullwave/
 │   ├── weapons.js      die 8 Waffen und ihre Entwicklungen
 │   ├── upgrades.js     Upgrade-Pool und Seltenheiten
 │   ├── contracts.js    freiwillige Aufträge auf Zeit während eines Runs
+│   ├── anomalies.js    Risiko-Modifikatoren pro Bezirk
 │   ├── enemies.js      Gegnertypen, Verhalten und Sprites
 │   ├── bosses.js       Der Wächter, Der Schwarmgeist und NULL
 │   ├── ui.js           Menüs, Upgrade-Karten und HUD

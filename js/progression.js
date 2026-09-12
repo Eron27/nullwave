@@ -211,7 +211,7 @@ const Progression = {
     const bossValue = { warden: 40, swarmmind: 70, conductor: 85, halo: 105, null: 120 };
     for (const b of run.bossesKilled) add(Lang.t('reward.boss', { name: BOSS_DEFS[b] ? BOSS_DEFS[b].name : b }), bossValue[b] || 0);
     if (run.victory) add(Lang.t('reward.victory'), 150);
-    add(Lang.t('reward.collected'), run.shardsCollected);
+    add(Lang.t('reward.collected'), run.shardsCollected * (1 + Anomalies.boon(run, 'shards')));
     const base = parts.reduce((s, p) => s + p.value, 0);
     const mult = 1 + 0.15 * this.meta('shards');
     const total = Math.floor(base * mult);

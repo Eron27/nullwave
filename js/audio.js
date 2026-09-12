@@ -320,7 +320,25 @@ const SFX = {
   } },
 };
 
-const CHORDS = { min: [0, 3, 7], maj: [0, 4, 7], sus: [0, 5, 7], dim: [0, 3, 6] };
+const CHORDS = {
+  min: [0, 3, 7], maj: [0, 4, 7], sus: [0, 5, 7], dim: [0, 3, 6],
+  min7: [0, 3, 7, 10], maj7: [0, 4, 7, 11], sus2: [0, 2, 7], min9: [0, 3, 10, 14], add9: [0, 4, 7, 14],
+};
+
+// scale steps the lead is allowed to use, relative to the chord root
+const LEAD_SCALES = {
+  min: [0, 2, 3, 5, 7, 10], min7: [0, 2, 3, 5, 7, 10], min9: [0, 2, 3, 5, 7, 10], dim: [0, 3, 6, 10],
+  maj: [0, 2, 4, 7, 9], maj7: [0, 2, 4, 7, 11], add9: [0, 2, 4, 7, 9], sus: [0, 2, 5, 7, 10], sus2: [0, 2, 5, 7, 9],
+};
+
+// four bar phrases, -1 is a rest; picked per mood so each district has its own hook
+const LEAD_PHRASES = [
+  [0, -1, 2, 3, -1, 2, 0, -1, -1, 4, 3, 2, -1, 0, -1, -1],
+  [4, 3, 2, -1, 3, -1, 1, 0, -1, -1, 2, 3, 4, -1, 2, -1],
+  [0, 2, -1, 4, -1, 3, -1, 2, 1, -1, 0, -1, -1, 2, -1, -1],
+  [2, -1, -1, 0, 1, 2, 3, -1, 4, -1, 3, 2, -1, 1, -1, 0],
+  [0, -1, 0, 2, -1, 4, -1, 5, -1, 4, -1, 2, 0, -1, -1, -1],
+];
 
 const Music = {
   wanted: false,
@@ -328,18 +346,50 @@ const Music = {
   mood: 'menu',
   step: 0,
   nextTime: 0,
+  intensity: 0,
+  target: 0,
 
   moods: {
-    menu: { bpm: 80, prog: [[57, 'min'], [53, 'maj'], [48, 'maj'], [55, 'sus']], pad: 1, bass: 'long', arp: 'slow', kick: 0, hat: 0, snare: 0 },
-    streets: { bpm: 102, prog: [[57, 'min'], [53, 'maj'], [48, 'maj'], [55, 'maj']], pad: 1, bass: 'eighth', arp: 'sixteenth', kick: 1, hat: 1, snare: 0 },
-    factory: { bpm: 110, prog: [[52, 'min'], [48, 'maj'], [50, 'min'], [47, 'sus']], pad: 1, bass: 'drive', arp: 'sixteenth', kick: 1, hat: 1, snare: 1 },
-    sublevel: { bpm: 96, prog: [[50, 'min'], [45, 'maj'], [48, 'sus'], [43, 'min']], pad: 1, bass: 'long', arp: 'slow', kick: 1, hat: 1, snare: 0 },
-    spire: { bpm: 126, prog: [[59, 'min'], [55, 'maj'], [57, 'sus'], [54, 'maj']], pad: 1, bass: 'drive', arp: 'sixteenth', kick: 1, hat: 2, snare: 1 },
-    datacenter: { bpm: 116, prog: [[54, 'min'], [50, 'maj'], [57, 'maj'], [52, 'sus']], pad: 1, bass: 'drive', arp: 'sixteenth', kick: 1, hat: 2, snare: 1 },
-    abyss: { bpm: 122, prog: [[57, 'min'], [58, 'maj'], [57, 'min'], [52, 'maj']], pad: 1, bass: 'drive', arp: 'sixteenth', kick: 1, hat: 2, snare: 1 },
-    boss: { bpm: 134, prog: [[52, 'min'], [52, 'min'], [48, 'maj'], [50, 'maj']], pad: 1, bass: 'drive', arp: 'sixteenth', kick: 2, hat: 2, snare: 1 },
-    final: { bpm: 142, prog: [[57, 'min'], [58, 'maj'], [55, 'min'], [56, 'dim']], pad: 1, bass: 'drive', arp: 'sixteenth', kick: 2, hat: 2, snare: 1 },
-    calm: { bpm: 90, prog: [[57, 'sus'], [53, 'maj'], [60, 'maj'], [55, 'maj']], pad: 1, bass: 'long', arp: 'slow', kick: 0, hat: 1, snare: 0 },
+    menu: {
+      bpm: 80, pad: 1, bass: 'long', arp: 'slow', kick: 0, hat: 0, snare: 0, lead: 0, calm: true,
+      prog: [[57, 'min9'], [53, 'maj7'], [48, 'add9'], [55, 'sus2']],
+    },
+    streets: {
+      bpm: 102, pad: 1, bass: 'eighth', arp: 'sixteenth', kick: 1, hat: 1, snare: 0, lead: 0, leadWave: 'square',
+      prog: [[57, 'min'], [53, 'maj'], [48, 'maj'], [55, 'maj'], [57, 'min'], [53, 'maj'], [50, 'min7'], [55, 'sus']],
+    },
+    factory: {
+      bpm: 110, pad: 1, bass: 'drive', arp: 'sixteenth', kick: 1, hat: 1, snare: 1, lead: 1, leadWave: 'sawtooth',
+      prog: [[52, 'min'], [48, 'maj'], [50, 'min7'], [47, 'sus'], [52, 'min'], [55, 'dim'], [50, 'min'], [48, 'maj7']],
+    },
+    sublevel: {
+      bpm: 96, pad: 1, bass: 'long', arp: 'slow', kick: 1, hat: 1, snare: 0, lead: 2, leadWave: 'triangle',
+      prog: [[50, 'min9'], [45, 'maj7'], [48, 'sus2'], [43, 'min'], [50, 'min9'], [46, 'maj'], [48, 'sus'], [43, 'min7']],
+    },
+    spire: {
+      bpm: 126, pad: 1, bass: 'drive', arp: 'sixteenth', kick: 1, hat: 2, snare: 1, lead: 3, leadWave: 'square',
+      prog: [[59, 'min'], [55, 'maj'], [57, 'sus2'], [54, 'maj7'], [59, 'min7'], [57, 'maj'], [52, 'min'], [55, 'add9']],
+    },
+    datacenter: {
+      bpm: 116, pad: 1, bass: 'drive', arp: 'sixteenth', kick: 1, hat: 2, snare: 1, lead: 4, leadWave: 'square',
+      prog: [[54, 'min'], [50, 'maj'], [57, 'maj7'], [52, 'sus'], [54, 'min7'], [49, 'dim'], [57, 'maj'], [52, 'min']],
+    },
+    abyss: {
+      bpm: 122, pad: 1, bass: 'drive', arp: 'sixteenth', kick: 1, hat: 2, snare: 1, lead: 1, leadWave: 'sawtooth',
+      prog: [[57, 'min'], [58, 'maj'], [57, 'min'], [52, 'maj'], [57, 'min7'], [56, 'dim'], [53, 'min'], [52, 'maj']],
+    },
+    boss: {
+      bpm: 134, pad: 1, bass: 'drive', arp: 'sixteenth', kick: 2, hat: 2, snare: 1, lead: 3, leadWave: 'sawtooth', floor: 0.62,
+      prog: [[52, 'min'], [52, 'min'], [48, 'maj'], [50, 'maj'], [52, 'min7'], [51, 'dim'], [48, 'maj'], [50, 'sus']],
+    },
+    final: {
+      bpm: 142, pad: 1, bass: 'drive', arp: 'sixteenth', kick: 2, hat: 2, snare: 1, lead: 4, leadWave: 'sawtooth', floor: 0.78,
+      prog: [[57, 'min'], [58, 'maj'], [55, 'min'], [56, 'dim'], [57, 'min7'], [58, 'maj7'], [53, 'min'], [56, 'dim']],
+    },
+    calm: {
+      bpm: 90, pad: 1, bass: 'long', arp: 'slow', kick: 0, hat: 1, snare: 0, lead: 2, leadWave: 'triangle', calm: true,
+      prog: [[57, 'sus2'], [53, 'maj7'], [60, 'add9'], [55, 'maj']],
+    },
   },
 
   start() {
@@ -354,6 +404,16 @@ const Music = {
     this.wanted = false;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+  },
+
+  // 0 = quiet exploration, 1 = everything is on fire
+  setIntensity(v) {
+    this.target = U.clamp(v, 0, 1);
+  },
+
+  updateIntensity(dt) {
+    const rise = this.target > this.intensity ? 2.2 : 0.55;
+    this.intensity += (this.target - this.intensity) * Math.min(1, rise * dt);
   },
 
   setMood(m) {
@@ -385,46 +445,83 @@ const Music = {
     const m = this.moods[this.mood];
     const s16 = 60 / m.bpm / 4;
     const bs = step % 16;
-    const [root, type] = m.prog[Math.floor(step / 16) % m.prog.length];
-    const iv = CHORDS[type];
+    const bar = Math.floor(step / 16);
+    const [root, type] = m.prog[bar % m.prog.length];
+    const iv = CHORDS[type] || CHORDS.min;
+    // a mood can insist on a minimum energy, boss music never drops to a whisper
+    const it = Math.max(m.floor || 0, m.calm ? Math.min(this.intensity, 0.45) : this.intensity);
 
     if (bs === 0 && m.pad) {
+      const padVol = 0.016 + 0.012 * it;
       for (const i of iv) {
         const f = this.freq(root + i);
-        A.tone({ at: t, type: 'sawtooth', f, dur: s16 * 16, vol: 0.022, attack: 0.6, lp: 900, detune: -9, bus });
-        A.tone({ at: t, type: 'sawtooth', f, dur: s16 * 16, vol: 0.022, attack: 0.6, lp: 900, detune: 9, bus });
+        A.tone({ at: t, type: 'sawtooth', f, dur: s16 * 16, vol: padVol, attack: 0.6, lp: 700 + 700 * it, detune: -9, bus });
+        A.tone({ at: t, type: 'sawtooth', f, dur: s16 * 16, vol: padVol, attack: 0.6, lp: 700 + 700 * it, detune: 9, bus });
       }
     }
 
+    // bass: sparse when calm, driving when the screen is full
     if (m.bass === 'long' && bs === 0) {
-      A.tone({ at: t, type: 'triangle', f: this.freq(root - 12), dur: s16 * 15, vol: 0.12, attack: 0.2, bus });
+      A.tone({ at: t, type: 'triangle', f: this.freq(root - 12), dur: s16 * 15, vol: 0.11 + 0.04 * it, attack: 0.2, bus });
+      if (it > 0.5 && bs === 0) A.tone({ at: t + s16 * 8, type: 'triangle', f: this.freq(root - 12 + 7), dur: s16 * 6, vol: 0.07, attack: 0.15, bus });
     } else if (m.bass === 'eighth' && bs % 2 === 0) {
       const n = bs % 8 === 6 ? root - 12 + 7 : root - 12;
-      A.tone({ at: t, type: 'sawtooth', f: this.freq(n), dur: s16 * 1.7, vol: 0.07, lp: 700, lp2: 200, q: 3, bus });
+      A.tone({ at: t, type: 'sawtooth', f: this.freq(n), dur: s16 * 1.7, vol: 0.06 + 0.03 * it, lp: 600 + 500 * it, lp2: 200, q: 3, bus });
     } else if (m.bass === 'drive') {
       const pat = [0, 0, 12, 0, 0, 7, 0, 12];
-      if (bs % 2 === 0 || m.kick === 2) {
-        A.tone({ at: t, type: 'sawtooth', f: this.freq(root - 24 + pat[step % 8]), dur: s16 * 0.9, vol: 0.075, lp: 900, lp2: 180, q: 4, bus });
+      if (bs % 2 === 0 || it > 0.7) {
+        A.tone({ at: t, type: 'sawtooth', f: this.freq(root - 24 + pat[step % 8]), dur: s16 * 0.9, vol: 0.06 + 0.03 * it, lp: 700 + 500 * it, lp2: 180, q: 4, bus });
       }
     }
 
-    if (m.arp === 'slow' && bs % 4 === 0) {
-      const n = root + 12 + iv[(bs / 4) % 3] + (bs >= 8 ? 12 : 0);
-      A.tone({ at: t, type: 'triangle', f: this.freq(n), dur: s16 * 4, vol: 0.03, bus });
-    } else if (m.arp === 'sixteenth') {
-      const idx = [0, 1, 2, 1, 0, 2, 1, 2][step % 8];
-      const n = root + 12 + iv[idx] + (bs >= 8 ? 12 : 0);
-      A.tone({ at: t, type: 'square', f: this.freq(n), dur: s16 * 0.8, vol: 0.016, lp: 2400, bus });
+    // arp only joins once things pick up
+    if (it > 0.22) {
+      if (m.arp === 'slow' && bs % 4 === 0) {
+        const n = root + 12 + iv[(bs / 4) % iv.length] + (bs >= 8 ? 12 : 0);
+        A.tone({ at: t, type: 'triangle', f: this.freq(n), dur: s16 * 4, vol: 0.022 + 0.016 * it, bus });
+      } else if (m.arp === 'sixteenth') {
+        const idx = [0, 1, 2, 1, 0, 2, 1, 2][step % 8] % iv.length;
+        const n = root + 12 + iv[idx] + (bs >= 8 ? 12 : 0);
+        A.tone({ at: t, type: 'square', f: this.freq(n), dur: s16 * 0.8, vol: 0.012 + 0.01 * it, lp: 1800 + 1400 * it, bus });
+      }
     }
 
-    if (m.kick && (bs % 4 === 0 || (m.kick === 2 && bs === 14))) {
-      A.tone({ at: t, type: 'sine', f: 150, f2: 42, slide: 0.11, dur: 0.24, vol: 0.28, bus });
+    // lead melody, the part you actually hum, held back until the fight is on
+    if (it > 0.34 || m.calm) {
+      const phrase = LEAD_PHRASES[(m.lead || 0) % LEAD_PHRASES.length];
+      const degree = phrase[step % 16];
+      if (degree >= 0 && (bar % 4 !== 3 || bs < 8)) {
+        const scale = LEAD_SCALES[type] || LEAD_SCALES.min;
+        const oct = bar % 8 >= 4 ? 12 : 0;
+        const n = root + 12 + oct + scale[degree % scale.length];
+        const long = phrase[(step + 1) % 16] === -1;
+        A.tone({
+          at: t, type: m.leadWave || 'square', f: this.freq(n),
+          dur: s16 * (long ? 2.6 : 1.1), vol: (m.calm ? 0.03 : 0.026 + 0.022 * it),
+          attack: 0.02, lp: 2600 + 1800 * it, bus,
+        });
+        if (it > 0.7) {
+          A.tone({ at: t + s16 * 0.5, type: m.leadWave || 'square', f: this.freq(n), dur: s16 * 0.5, vol: 0.012, lp: 2600, detune: 6, bus });
+        }
+      }
     }
-    if (m.hat === 1 && bs % 4 === 2) A.noise({ at: t, filter: 'highpass', f: 8000, dur: 0.04, vol: 0.035, bus });
-    if (m.hat === 2 && bs % 2 === 0) A.noise({ at: t, filter: 'highpass', f: 8000, dur: 0.035, vol: bs % 4 === 2 ? 0.035 : 0.018, bus });
-    if (m.snare && (bs === 4 || bs === 12)) {
-      A.noise({ at: t, filter: 'bandpass', f: 1700, dur: 0.15, vol: 0.08, q: 0.9, bus });
+
+    // drums
+    if (m.kick && it > 0.1 && (bs % 4 === 0 || (m.kick === 2 && bs === 14) || (it > 0.75 && bs === 10))) {
+      A.tone({ at: t, type: 'sine', f: 150, f2: 42, slide: 0.11, dur: 0.24, vol: 0.24 + 0.07 * it, bus });
+    }
+    if (m.hat === 1 && bs % 4 === 2) A.noise({ at: t, filter: 'highpass', f: 8000, dur: 0.04, vol: 0.03, bus });
+    if (m.hat === 2 && bs % 2 === 0) A.noise({ at: t, filter: 'highpass', f: 8000, dur: 0.035, vol: bs % 4 === 2 ? 0.032 : 0.016, bus });
+    if (it > 0.62 && m.hat && bs % 2 === 1) A.noise({ at: t, filter: 'highpass', f: 9500, dur: 0.025, vol: 0.012, bus });
+    if (m.snare && it > 0.3 && (bs === 4 || bs === 12)) {
+      A.noise({ at: t, filter: 'bandpass', f: 1700, dur: 0.15, vol: 0.07 + 0.02 * it, q: 0.9, bus });
       A.tone({ at: t, type: 'triangle', f: 190, f2: 120, dur: 0.08, vol: 0.05, bus });
+    }
+    // tom fill closing every fourth bar, only when the music is already loud
+    if (it > 0.55 && bar % 4 === 3 && bs >= 12) {
+      const f = [200, 170, 145, 120][bs - 12];
+      A.tone({ at: t, type: 'triangle', f, f2: f * 0.6, dur: 0.12, vol: 0.07, bus });
+      A.noise({ at: t, filter: 'bandpass', f: 1400, dur: 0.07, vol: 0.03, q: 1.2, bus });
     }
   },
 };

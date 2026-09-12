@@ -20,6 +20,8 @@ const Game = {
   autoLowT: 0,
   autoHighT: 0,
   benchText: '',
+  musicT: 0,
+  pendingAnomaly: false,
   rafSamples: [],
   refreshHz: 0,
   refreshMs: 0,
@@ -239,6 +241,7 @@ const Game = {
   update(dt) {
     this.time += dt;
     this.dt = dt;
+    this.updateMusicIntensity(dt);
     UI.update(dt);
     switch (this.state) {
       case 'menu':
@@ -248,13 +251,49 @@ const Game = {
         this.updatePlaying(dt);
         break;
       case 'paused':
-        if (Input.wasPressed('Escape')) {
+        // p always leaves the pause menu, escape steps back one screen at a time
+        if (Input.wasPressed('KeyP')) {
+          if (UI.modal.classList.contains('active')) UI.closeModal();
+          else this.resume();
+        } else if (Input.wasPressed('Escape')) {
           if (UI.modal.classList.contains('active')) UI.closeModal();
           else if (UI.current !== 'pause') UI.show('pause');
           else this.resume();
         }
         break;
     }
+  },
+
+  // music follows the fight: quiet while exploring, full arrangement in a crowd
+  updateMusicIntensity(dt) {
+    this.musicT -= dt;
+    if (this.musicT <= 0) {
+      this.musicT = 0.25;
+      let v = 0;
+      const p = this.player;
+      if (this.state === 'playing' && p && !p.dead) {
+        let near = 0;
+        const r2 = 760 * 760;
+        for (const e of Enemies.list) {
+          if (e.dead || e.spawnT > 0 || e.type === 'pylon') continue;
+          if (U.dist2(e.x, e.y, p.x, p.y) < r2) near++;
+        }
+        // measured against what this district normally throws at you, so late
+        // districts do not sit pinned at maximum for twenty minutes
+        const dist = DISTRICTS[this.run.district];
+        const capNow = U.lerp(dist.cap[0], dist.cap[1], this.districtProgress());
+        const scale = Math.max(30, capNow * 0.62);
+        v = Math.pow(U.clamp(near / scale, 0, 1), 1.25);
+        if (this.boss && !this.boss.dead) v = Math.max(v, 0.72);
+        if (p.stats.maxHp > 0 && p.hp / p.stats.maxHp < 0.3) v = Math.max(v, 0.78);
+        if (this.run && this.run.streak > 40) v = Math.max(v, 0.6);
+        if (Contracts.active && Contracts.active.state === 'run') v = Math.max(v, 0.45);
+      } else if (this.state === 'paused') {
+        v = 0.15;
+      }
+      Music.setIntensity(v);
+    }
+    Music.updateIntensity(dt);
   },
 
   // ---------- run flow ----------
@@ -267,12 +306,14 @@ const Game = {
       damageTaken: 0, noHitBoss: false, upgradesTaken: 0, abilitiesUsed: 0,
       rerolls: Progression.meta('reroll'), character: charId, level: 1,
       dmgSamples: [], sampleT: 0, seed: 0, contractsDone: 0, contractsFailed: 0,
+      anomaly: null, boons: {}, anomaliesTaken: [],
     };
   },
 
   resetTransient() {
     this.levelQueue = 0;
     this.pendingChest = 0;
+    this.pendingAnomaly = false;
     this.deathT = 0;
     this.victoryT = 0;
     this.slowmo = 0;
@@ -294,6 +335,7 @@ const Game = {
     this.player.addWeapon(Progression.selectedWeapon());
     this.run = this.newRunState(charId);
     Contracts.reset(this.run);
+    Anomalies.reset(this.run);
     this.autoFire = s.settings.autoFire;
     this.resetTransient();
     this.loadDistrict(0);
@@ -479,6 +521,17 @@ const Game = {
       ? run.dmgSamples.filter(s => Array.isArray(s) && s.length === 2 && isFinite(s[0]) && isFinite(s[1]))
       : [];
     run.character = charId;
+    // a hand edited save must not be able to inject arbitrary bonuses
+    run.anomaly = ANOMALY_DEFS[run.anomaly] ? run.anomaly : null;
+    run.anomaliesTaken = Array.isArray(run.anomaliesTaken) ? run.anomaliesTaken.filter(id => ANOMALY_DEFS[id]).slice(0, 12) : [];
+    const boons = {};
+    if (run.boons && typeof run.boons === 'object') {
+      for (const k of ['dmg', 'atkSpd', 'crit', 'pickup', 'regen', 'xp', 'area', 'shards', 'choices']) {
+        const v = Number(run.boons[k]);
+        if (isFinite(v) && v > 0) boons[k] = U.clamp(v, 0, k === 'choices' ? 6 : 4);
+      }
+    }
+    run.boons = boons;
     return run;
   },
 
@@ -511,7 +564,9 @@ const Game = {
     const d = DISTRICTS[i];
     Music.setMood(d.music);
     Contracts.districtStart(this, !!opts.resume);
-    if (opts.resume) return;
+    this.run.anomaly = null;
+    if (opts.resume) { Anomalies.applyDistrict(this); return; }
+    this.pendingAnomaly = i > 0;
     this.banner(d.code, d.name, d.pal.edge, 3.2);
     if (i > 0) p.heal(p.stats.maxHp * 0.25);
   },
@@ -595,7 +650,7 @@ const Game = {
   // ---------- main gameplay update ----------
 
   updatePlaying(rawDt) {
-    if (Input.wasPressed('Escape')) { this.pause(); return; }
+    if (Input.wasPressed('KeyP') || Input.wasPressed('Escape')) { this.pause(); return; }
     if (Input.wasPressed('KeyF')) {
       this.autoFire = !this.autoFire;
       this.callout(Lang.t(this.autoFire ? 'msg.autoFireOn' : 'msg.autoFireOff'), '#29e7ff');
@@ -658,7 +713,8 @@ const Game = {
       return;
     }
     if (this.state !== 'playing' || this.bossDeath || this.cinematic > 0) return;
-    if (this.levelQueue > 0) this.openLevelUp(false);
+    if (this.pendingAnomaly) this.openAnomaly();
+    else if (this.levelQueue > 0) this.openLevelUp(false);
     else if (this.pendingChest > 0) this.openLevelUp(true);
   },
 
@@ -1032,7 +1088,7 @@ const Game = {
 
   enemyHpScale() {
     if (!this.run) return 1;
-    return DISTRICTS[this.run.district].hp * (1 + 0.6 * this.districtProgress());
+    return DISTRICTS[this.run.district].hp * (1 + 0.6 * this.districtProgress()) * (1 + Anomalies.mod(this, 'enemyHp'));
   },
 
   enemyDmgScale() {
@@ -1199,6 +1255,10 @@ const Game = {
     run.kills++;
     if (e.elite) run.elites++;
     Contracts.onKill(e, this);
+    // volatile anomaly: every corpse leaves a delayed blast
+    if (Anomalies.mod(this, 'volatile')) {
+      Hazards.circle(e.x, e.y, 62 + e.r * 1.4, 0.35, 9 * this.enemyDmgScale(), { color: '#ffb627', sound: null, shake: 0 });
+    }
 
     Particles.death(e.x, e.y, e.def.color, e.r);
     if (e.elite || e.r > 22) {
@@ -1626,13 +1686,23 @@ const Game = {
     const p = this.player;
     if (chest) this.pendingChest--;
     else this.levelQueue--;
-    const n = 3 + Progression.meta('choices');
+    const n = 3 + Progression.meta('choices') + Anomalies.boon(this.run, 'choices');
     const cards = Upgrades.roll(p, this, n, chest ? 'rare' : null);
     this.state = 'levelup';
     AudioSys.play(chest ? 'chest' : 'levelup');
     AudioSys.duck(true);
     Particles.ring(p.x, p.y, 10, 170, chest ? '#ffb627' : '#29e7ff', 0.6, 6);
     UI.showLevelUp(cards, { level: p.level, chest });
+  },
+
+  openAnomaly() {
+    this.pendingAnomaly = false;
+    const cards = Anomalies.roll(this);
+    if (!cards.length) return;
+    this.state = 'levelup';
+    AudioSys.play('chest');
+    AudioSys.duck(true);
+    UI.showLevelUp(cards, { anomaly: true, level: this.player.level });
   },
 
   chooseCard(card) {
@@ -1730,6 +1800,12 @@ const Game = {
   drawScreenFx(ctx) {
     World.drawWeather(ctx);
     ctx.drawImage(World.vignette, 0, 0, VIEW_W, VIEW_H);
+    if (Anomalies.mod(this, 'blackout')) {
+      ctx.globalAlpha = 0.72;
+      ctx.drawImage(World.vignette, 0, 0, VIEW_W, VIEW_H);
+      ctx.drawImage(World.vignette, 0, 0, VIEW_W, VIEW_H);
+      ctx.globalAlpha = 1;
+    }
     if (World.flashA > 0) {
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = World.d.pal.edge;
