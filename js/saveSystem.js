@@ -1,0 +1,228 @@
+'use strict';
+// localstorage persistence with graceful recovery
+
+const SAVE_KEY = 'nullwave.save.v1';
+const RUN_KEY = 'nullwave.run.v1';
+// the game was called neon abyss before, old progress is carried over once
+const LEGACY_KEYS = [['neonAbyssLastSignal.save.v1', SAVE_KEY], ['neonAbyssLastSignal.run.v1', RUN_KEY]];
+
+const SaveSystem = {
+  data: null,
+  corrupted: false,
+  migrated: false,
+  storageOk: true,
+
+  defaults() {
+    return {
+      version: 1,
+      shards: 0,
+      meta: {},
+      unlockedWeapons: ['pistol', 'rifle', 'shotgun', 'blades'],
+      unlockedCharacters: ['unit07'],
+      unlockedAbilities: [],
+      selected: { character: 'unit07', ability: '', weapon: 'pistol' },
+      settings: {
+        master: 0.8,
+        music: 0.5,
+        sfx: 0.8,
+        shake: 1,
+        damageNumbers: true,
+        autoFire: false,
+        particles: 'auto',
+        showFps: false,
+        scanlines: true,
+        fpsLimit: 0,
+        aspect: '16:9',
+        language: '',
+      },
+      stats: {
+        runs: 0,
+        victories: 0,
+        deaths: 0,
+        kills: 0,
+        bossKills: 0,
+        totalDamage: 0,
+        highestHit: 0,
+        bestTime: 0,
+        fastestVictory: 0,
+        shardsEarned: 0,
+        maxLevel: 0,
+        bestDistrict: 0,
+        playTime: 0,
+        evolutions: 0,
+      },
+      bosses: { warden: 0, swarmmind: 0, null: 0 },
+      achievements: {},
+      seenHowTo: false,
+    };
+  },
+
+  // moves a save written under the previous game name across, once
+  migrateLegacy() {
+    for (const [oldKey, newKey] of LEGACY_KEYS) {
+      try {
+        if (localStorage.getItem(newKey) !== null) continue;
+        const old = localStorage.getItem(oldKey);
+        if (old === null) continue;
+        localStorage.setItem(newKey, old);
+        localStorage.removeItem(oldKey);
+        this.migrated = true;
+      } catch (e) {
+        return;
+      }
+    }
+  },
+
+  load() {
+    this.migrateLegacy();
+    const def = this.defaults();
+    let raw = null;
+    try {
+      raw = localStorage.getItem(SAVE_KEY);
+    } catch (e) {
+      this.storageOk = false;
+    }
+    if (!raw) {
+      this.data = def;
+      this.save();
+      return;
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('invalid root');
+      this.data = this.merge(def, parsed);
+      this.sanitize();
+    } catch (e) {
+      console.warn('[save] corrupted save data, starting fresh', e);
+      try { localStorage.setItem(SAVE_KEY + '.corrupt', raw); } catch (_) { /* ignore */ }
+      this.data = def;
+      this.corrupted = true;
+      this.save();
+    }
+  },
+
+  // copy known keys with matching types, keep open dictionaries
+  merge(def, src) {
+    const out = {};
+    for (const k of Object.keys(def)) {
+      const d = def[k], s = src[k];
+      if (s === undefined || s === null) { out[k] = d; continue; }
+      if (Array.isArray(d)) {
+        out[k] = Array.isArray(s) ? s.filter(x => typeof x === 'string') : d;
+      } else if (d && typeof d === 'object') {
+        if (typeof s !== 'object' || Array.isArray(s)) { out[k] = d; continue; }
+        out[k] = Object.keys(d).length === 0 ? Object.assign({}, s) : this.merge(d, s);
+      } else {
+        out[k] = typeof s === typeof d ? s : d;
+      }
+    }
+    return out;
+  },
+
+  sanitize() {
+    const d = this.data;
+    const num = (v, lo, hi, fb) => (typeof v === 'number' && isFinite(v)) ? U.clamp(v, lo, hi) : fb;
+    d.shards = Math.floor(num(d.shards, 0, 1e9, 0));
+    for (const k of Object.keys(d.meta)) d.meta[k] = Math.floor(num(d.meta[k], 0, 20, 0));
+    for (const k of Object.keys(d.stats)) d.stats[k] = num(d.stats[k], 0, 1e12, 0);
+    for (const k of Object.keys(d.bosses)) d.bosses[k] = Math.floor(num(d.bosses[k], 0, 1e9, 0));
+    const s = d.settings;
+    s.master = num(s.master, 0, 1, 0.8);
+    s.music = num(s.music, 0, 1, 0.5);
+    s.sfx = num(s.sfx, 0, 1, 0.8);
+    s.shake = num(s.shake, 0, 1, 1);
+    if (!['auto', 'low', 'medium', 'high'].includes(s.particles)) s.particles = 'auto';
+    if (![0, 60, 120, 144, 240].includes(s.fpsLimit)) s.fpsLimit = 0;
+    if (!['16:9', '21:9', 'auto'].includes(s.aspect)) s.aspect = '16:9';
+    if (!['', 'de', 'en'].includes(s.language)) s.language = '';
+    s.scanlines = !!s.scanlines;
+    if (!d.unlockedWeapons.includes('pistol')) d.unlockedWeapons.unshift('pistol');
+    if (!d.unlockedCharacters.includes('unit07')) d.unlockedCharacters.unshift('unit07');
+    d.unlockedWeapons = [...new Set(d.unlockedWeapons)];
+    d.unlockedCharacters = [...new Set(d.unlockedCharacters)];
+    d.unlockedAbilities = [...new Set(d.unlockedAbilities)];
+  },
+
+  save() {
+    if (!this.data) return;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(this.data));
+      this.storageOk = true;
+    } catch (e) {
+      this.storageOk = false;
+    }
+  },
+
+  reset() {
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
+    this.clearRun();
+    this.data = this.defaults();
+    this.save();
+  },
+
+  // suspended run in progress, stored separately from permanent progression
+  saveRun(snap) {
+    try {
+      localStorage.setItem(RUN_KEY, JSON.stringify(snap));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  },
+
+  loadRun() {
+    let raw = null;
+    try { raw = localStorage.getItem(RUN_KEY); } catch (e) { return null; }
+    if (!raw) return null;
+    try {
+      const s = JSON.parse(raw);
+      if (!s || s.version !== 1 || !s.run || !s.player || !s.director) throw new Error('invalid run snapshot');
+      return s;
+    } catch (e) {
+      console.warn('[save] discarding unreadable saved run', e);
+      this.clearRun();
+      return null;
+    }
+  },
+
+  clearRun() {
+    try { localStorage.removeItem(RUN_KEY); } catch (e) { /* ignore */ }
+  },
+
+  // ---------- transfer between browsers ----------
+  // localstorage is bound to one browser and one address, so progress travels as text
+
+  exportCode() {
+    let run = null;
+    try { run = localStorage.getItem(RUN_KEY); } catch (e) { /* ignore */ }
+    const payload = { v: 1, app: 'nullwave', save: this.data, run: run ? JSON.parse(run) : null };
+    const json = JSON.stringify(payload);
+    const bytes = new TextEncoder().encode(json);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 4096) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 4096));
+    return 'NA1-' + btoa(bin).replace(/=+$/, '');
+  },
+
+  importCode(code) {
+    const raw = String(code || '').trim().replace(/\s+/g, '');
+    if (!raw) return { ok: false, reason: 'empty' };
+    if (raw.slice(0, 4) !== 'NA1-') return { ok: false, reason: 'format' };
+    let payload;
+    try {
+      const bin = atob(raw.slice(4));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      payload = JSON.parse(new TextDecoder().decode(bytes));
+    } catch (e) {
+      return { ok: false, reason: 'format' };
+    }
+    if (!payload || (payload.app !== 'nullwave' && payload.app !== 'neonAbyss') || !payload.save) return { ok: false, reason: 'format' };
+    // same path a normal load takes, so a tampered code cannot inject junk
+    this.data = this.merge(this.defaults(), payload.save);
+    this.sanitize();
+    this.save();
+    if (payload.run && payload.run.version === 1 && payload.run.run && payload.run.player) this.saveRun(payload.run);
+    else this.clearRun();
+    return { ok: true, hadRun: !!payload.run };
+  },
+};

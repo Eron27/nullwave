@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NULLWAVE: LAST SIGNAL</title>
+  <link rel="icon" href="assets/images/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <canvas id="game"></canvas>
+
+    <div id="ui">
+
+      <!-- title -->
+      <section class="screen menu title-screen" data-screen="title">
+        <div class="title-wrap">
+          <div class="kicker" data-i18n="dom.kicker">SIGNAL STRENGTH <span class="blink">3%</span> &nbsp;·&nbsp; LAST UNIT ONLINE</div>
+          <h1 class="logo" data-text="NULLWAVE">NULLWAVE</h1>
+          <div class="logo-sub">LAST SIGNAL</div>
+          <nav class="main-nav">
+            <button class="nav-btn continue" data-action="continue-run" hidden><span data-i18n="dom.continueRun">CONTINUE RUN</span><em></em></button>
+            <button class="nav-btn primary" data-action="play"><span data-i18n="dom.play">PLAY</span><i>›</i></button>
+            <button class="nav-btn" data-action="upgrades"><span data-i18n="dom.upgradesNav">PERMANENT UPGRADES</span><em id="title-shards"></em></button>
+            <button class="nav-btn" data-action="characters"><span data-i18n="dom.charactersNav">CHARACTERS</span></button>
+            <button class="nav-btn" data-action="records"><span data-i18n="dom.recordsNav">RECORDS</span></button>
+            <button class="nav-btn" data-action="settings"><span data-i18n="dom.settingsNav">SETTINGS</span></button>
+            <button class="nav-btn" data-action="howto"><span data-i18n="dom.howtoNav">HOW TO PLAY</span></button>
+          </nav>
+        </div>
+        <div class="title-foot" data-i18n="dom.titleFoot">A 2D action roguelite &nbsp;·&nbsp; v1.0 &nbsp;·&nbsp; best experienced with sound</div>
+      </section>
+
+      <!-- deploy -->
+      <section class="screen menu" data-screen="play">
+        <header class="screen-head">
+          <button class="back" data-action="back" data-i18n="dom.back">‹ BACK</button>
+          <h2 data-i18n="dom.deployTitle">DEPLOY</h2>
+          <div class="head-right"></div>
+        </header>
+        <div class="play-grid">
+          <div class="panel char-panel" id="play-char"></div>
+          <div class="panel">
+            <h3 class="panel-title" data-i18n="dom.abilityPanel">ABILITY <small>[ E ]</small></h3>
+            <div class="option-list" id="play-abilities"></div>
+          </div>
+          <div class="panel">
+            <h3 class="panel-title" data-i18n="dom.startWeapon">STARTING WEAPON</h3>
+            <div class="option-list" id="play-weapons"></div>
+          </div>
+        </div>
+        <div class="deploy-row">
+          <div class="run-info" data-i18n="dom.runInfo">4 DISTRICTS &nbsp;·&nbsp; 3 BOSSES &nbsp;·&nbsp; ~20 MINUTE RUN</div>
+          <button class="btn big" data-action="deploy" data-i18n="dom.deployBtn">DEPLOY UNIT ›</button>
+        </div>
+      </section>
+
+      <!-- permanent upgrades -->
+      <section class="screen menu" data-screen="upgrades">
+        <header class="screen-head">
+          <button class="back" data-action="back" data-i18n="dom.back">‹ BACK</button>
+          <h2 data-i18n="dom.upgradesTitle">PERMANENT UPGRADES</h2>
+          <div class="head-right"></div>
+        </header>
+        <div class="tabs">
+          <button class="tab" data-action="tab" data-tab="systems" data-i18n="dom.tabSystems">SYSTEMS</button>
+          <button class="tab" data-action="tab" data-tab="arsenal" data-i18n="dom.tabArsenal">ARSENAL</button>
+          <button class="tab" data-action="tab" data-tab="abilities" data-i18n="dom.tabAbilities">ABILITIES</button>
+        </div>
+        <div class="shop-list" id="shop-list"></div>
+      </section>
+
+      <!-- characters -->
+      <section class="screen menu" data-screen="characters">
+        <header class="screen-head">
+          <button class="back" data-action="back" data-i18n="dom.back">‹ BACK</button>
+          <h2 data-i18n="dom.charactersTitle">CHARACTERS</h2>
+          <div class="head-right"></div>
+        </header>
+        <div class="char-list" id="char-list"></div>
+      </section>
+
+      <!-- settings -->
+      <section class="screen menu" data-screen="settings">
+        <header class="screen-head">
+          <button class="back" data-action="back" data-i18n="dom.back">‹ BACK</button>
+          <h2 data-i18n="dom.settingsTitle">SETTINGS</h2>
+          <div class="head-right"></div>
+        </header>
+        <div class="settings-grid">
+          <div class="panel">
+            <h3 class="panel-title" data-i18n="dom.audioPanel">AUDIO</h3>
+            <div class="set-row"><label data-i18n="dom.master">Master Volume</label><input type="range" min="0" max="100" data-setting="master"><span class="val" data-value-for="master"></span></div>
+            <div class="set-row"><label data-i18n="dom.musicLabel">Music</label><input type="range" min="0" max="100" data-setting="music"><span class="val" data-value-for="music"></span></div>
+            <div class="set-row"><label data-i18n="dom.sfxLabel">Sound Effects</label><input type="range" min="0" max="100" data-setting="sfx"><span class="val" data-value-for="sfx"></span></div>
+          </div>
+          <div class="panel">
+            <h3 class="panel-title" data-i18n="dom.gameplayPanel">GAMEPLAY &amp; DISPLAY</h3>
+            <div class="set-row"><label data-i18n="dom.language">Language</label>
+              <div class="seg">
+                <button data-action="set-lang" data-value="de">DEUTSCH</button>
+                <button data-action="set-lang" data-value="en">ENGLISH</button>
+              </div>
+            </div>
+            <div class="set-row"><label data-i18n="dom.aspect">Aspect Ratio</label>
+              <div class="seg">
+                <button data-action="set-aspect" data-value="16:9">16:9</button>
+                <button data-action="set-aspect" data-value="21:9">21:9</button>
+                <button data-action="set-aspect" data-value="auto" data-i18n="dom.aspectAuto">FILL WINDOW</button>
+              </div>
+            </div>
+            <div class="set-row"><label data-i18n="dom.fpsLimit">FPS Limit</label><span class="set-note" id="refreshNote"></span>
+              <div class="seg">
+                <button data-action="set-fps" data-value="60">60</button>
+                <button data-action="set-fps" data-value="120">120</button>
+                <button data-action="set-fps" data-value="144">144</button>
+                <button data-action="set-fps" data-value="240">240</button>
+                <button data-action="set-fps" data-value="0" data-i18n="dom.fpsDisplay">MAX</button>
+              </div>
+            </div>
+            <div class="set-hint" id="fpsHint" hidden></div>
+            <div class="set-row"><label data-i18n="dom.scanlines">Scanline Overlay</label><button class="toggle" data-action="toggle-setting" data-setting="scanlines">ON</button></div>
+            <div class="set-row"><label data-i18n="dom.shakeLabel">Screen Shake</label><input type="range" min="0" max="100" data-setting="shake"><span class="val" data-value-for="shake"></span></div>
+            <div class="set-row"><label data-i18n="dom.dmgNumbers">Damage Numbers</label><button class="toggle" data-action="toggle-setting" data-setting="damageNumbers">ON</button></div>
+            <div class="set-row"><label data-i18n="dom.autoFireDefault">Auto-Fire by Default</label><button class="toggle" data-action="toggle-setting" data-setting="autoFire">OFF</button></div>
+            <div class="set-row"><label data-i18n="dom.showFps">Show FPS</label><button class="toggle" data-action="toggle-setting" data-setting="showFps">OFF</button></div>
+            <div class="set-row"><label data-i18n="dom.quality">Effects Quality</label><span class="set-note" id="qualityNote"></span>
+              <div class="seg">
+                <button data-action="set-quality" data-value="auto" data-i18n="dom.qAuto">AUTO</button>
+                <button data-action="set-quality" data-value="low" data-i18n="dom.qLow">LOW</button>
+                <button data-action="set-quality" data-value="medium" data-i18n="dom.qMed">MEDIUM</button>
+                <button data-action="set-quality" data-value="high" data-i18n="dom.qHigh">HIGH</button>
+              </div>
+            </div>
+            <div class="set-row"><label data-i18n="dom.fullscreen">Fullscreen</label><button class="btn small" data-action="fullscreen" data-i18n="dom.toggleBtn">TOGGLE</button></div>
+          </div>
+          <div class="panel transfer-row">
+            <h3 class="panel-title" data-i18n="dom.transferPanel">TRANSFER PROGRESS</h3>
+            <p data-i18n="dom.transferText">Progress lives inside this browser only. Export a code here and paste it into another browser to move Data Shards, unlocks, statistics and a saved run.</p>
+            <div class="transfer-buttons">
+              <button class="btn" data-action="export-save" data-i18n="dom.exportBtn">EXPORT CODE</button>
+              <button class="btn ghost" data-action="import-save" data-i18n="dom.importBtn">IMPORT CODE</button>
+            </div>
+            <textarea id="transferBox" class="transfer-box" spellcheck="false" autocomplete="off" hidden></textarea>
+            <div class="transfer-note" id="transferNote"></div>
+          </div>
+          <div class="panel danger reset-row">
+            <h3 class="panel-title" data-i18n="dom.dangerPanel">DANGER ZONE</h3>
+            <p data-i18n="dom.dangerText">Permanently delete all Data Shards, permanent upgrades, unlocked weapons, abilities and characters, statistics and achievements.</p>
+            <button class="btn danger" data-action="reset-save" data-i18n="dom.resetBtn">RESET SAVE DATA</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- how to play -->
+      <section class="screen menu" data-screen="howto">
+        <header class="screen-head">
+          <button class="back" data-action="back" data-i18n="dom.back">‹ BACK</button>
+          <h2 data-i18n="dom.howtoTitle">HOW TO PLAY</h2>
+          <div class="head-right"></div>
+        </header>
+        <div class="howto-grid">
+          <div class="panel">
+            <h3 class="panel-title" data-i18n="dom.controlsPanel">CONTROLS</h3>
+            <div class="keyrow"><span class="key">W A S D</span><span class="key" data-i18n="dom.keyArrows">ARROWS</span><b data-i18n="dom.kMove">Move</b></div>
+            <div class="keyrow"><span class="key" data-i18n="dom.keyMouse">MOUSE</span><b data-i18n="dom.kAim">Aim</b></div>
+            <div class="keyrow"><span class="key" data-i18n="dom.keyHoldLmb">HOLD LMB</span><b data-i18n="dom.kFire">Fire aimed weapons</b></div>
+            <div class="keyrow"><span class="key">F</span><b data-i18n="dom.kAutoFire">Toggle auto-fire</b></div>
+            <div class="keyrow"><span class="key" data-i18n="dom.keySpaceKey">SPACE</span><b data-i18n="dom.kDash">Dash (invulnerable while dashing)</b></div>
+            <div class="keyrow"><span class="key">E</span><b data-i18n="dom.kAbility">Active ability (costs energy)</b></div>
+            <div class="keyrow"><span class="key">ESC</span><b data-i18n="dom.kPause">Pause</b></div>
+            <div class="keyrow"><span class="key">1 – 4</span><span class="key">R</span><b data-i18n="dom.kPick">Pick upgrade / reroll</b></div>
+          </div>
+          <div class="panel">
+            <h3 class="panel-title" data-i18n="dom.growPanel">GROW STRONGER</h3>
+            <p data-i18n="dom.grow1">Destroyed machines drop <b class="c-cyan">data cubes</b>. Collect them to level up and choose one of three upgrades.</p>
+            <p data-i18n="dom.grow2">Carry up to <b>4 weapons</b>. Every weapon levels up to 5. A max-level weapon combined with its matching upgrade unlocks a <b class="c-gold">Weapon Evolution</b>.</p>
+            <p data-i18n="dom.grow3">Upgrades come in <b class="c-common">Common</b>, <b class="c-rare">Rare</b>, <b class="c-epic">Epic</b> and <b class="c-gold">Legendary</b> rarity. Legendaries change how you play.</p>
+            <p data-i18n="dom.grow4">Combine effects: explosions that chain, lightning that forks, black holes that feed your blades. Breaking the build is the point.</p>
+          </div>
+          <div class="panel">
+            <h3 class="panel-title" data-i18n="dom.runPanel">THE RUN</h3>
+            <p data-i18n="dom.run1">Fight through <b>6 districts</b> in about 30 minutes. Survive until the boss signal, defeat the guardian, then step into the <b class="c-cyan">Signal Gate</b>.</p>
+            <p data-i18n="dom.run2"><b class="c-gold">Elites</b> drop a Signal Cache with a guaranteed rare-or-better upgrade.</p>
+            <p data-i18n="dom.run3">Every run earns <b class="c-gold">Data Shards</b>, even a failed one. Spend them on permanent upgrades, new weapons and abilities.</p>
+            <p data-i18n="dom.run4">Defeat <b>THE WARDEN</b> to unlock KIRA, <b>THE SWARM MIND</b> to unlock TITAN and <b>HALO</b> to unlock VESPER.</p>
+            <p data-i18n="dom.run5">Need a break? Pause and choose <b class="c-cyan">Save &amp; Quit</b>, then pick <b>Continue Run</b> in the main menu later.</p>
+          </div>
+          <div class="panel">
+            <h3 class="panel-title" data-i18n="dom.ctPanel">CONTRACTS</h3>
+            <p data-i18n="dom.ct1">A <b class="c-gold">contract beacon</b> drops into the district every minute or so. Walk into it to accept the job. Ignore it and it fades away.</p>
+            <p data-i18n="dom.ct2">Contracts are optional and timed: purge orders, bounties, network uplinks, zone control, escorts, salvage runs, jammer shutdowns and the no-damage Ghost Protocol.</p>
+            <p data-i18n="dom.ct3">An arrow at the edge of the screen points to the objective. Completing one pays <b class="c-gold">Data Shards</b>, experience, health and often a <b class="c-cyan">Signal Cache</b>.</p>
+            <p data-i18n="dom.ct4">Failing costs nothing but the reward. A boss signal calls off a running contract.</p>
+          </div>
+          <div class="panel wide">
+            <h3 class="panel-title" data-i18n="dom.tipsPanel">SURVIVAL TIPS</h3>
+            <ul class="tips">
+              <li data-i18n="dom.tip1"><b>Red circles, lines and cones are warnings.</b> Move out, or dash straight through the attack.</li>
+              <li data-i18n="dom.tip2"><b>Shield Units</b> block shots from the front. Flank them, or use explosions, lightning, blades or the Railgun.</li>
+              <li data-i18n="dom.tip3"><b>Necro Drones</b> revive the fallen. Destroy them first.</li>
+              <li data-i18n="dom.tip4"><b>Snipers</b> show a laser before firing. Break the line of fire when it turns white.</li>
+              <li data-i18n="dom.tip5"><b>The Warden</b> is stunned and vulnerable after charging into the arena wall.</li>
+              <li data-i18n="dom.tip6"><b>Kill streaks</b> refill energy. Keep the pressure on.</li>
+              <li data-i18n="dom.tip7"><b>Take contracts while you are strong.</b> The reward is worth more early, when a Signal Cache still changes your build.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- records -->
+      <section class="screen menu" data-screen="records">
+        <header class="screen-head">
+          <button class="back" data-action="back" data-i18n="dom.back">‹ BACK</button>
+          <h2 data-i18n="dom.recordsTitle">RECORDS</h2>
+          <div class="head-right"></div>
+        </header>
+        <div class="records-grid">
+          <div class="panel scroll"><h3 class="panel-title" data-i18n="dom.statsPanel">STATISTICS</h3><div id="records-stats"></div></div>
+          <div class="panel scroll"><h3 class="panel-title"><span data-i18n="dom.achievementsPanel">ACHIEVEMENTS</span> <small id="ach-count"></small></h3><div class="ach-list" id="records-ach"></div></div>
+        </div>
+      </section>
+
+      <!-- pause -->
+      <section class="screen overlay" data-screen="pause">
+        <div class="pause-wrap">
+          <h2 class="overlay-title" data-i18n="dom.paused">PAUSED</h2>
+          <div class="pause-grid">
+            <div class="panel"><h3 class="panel-title" data-i18n="dom.currentRun">CURRENT RUN</h3><div id="pause-run"></div></div>
+            <div class="panel">
+              <h3 class="panel-title" data-i18n="dom.weaponsPanel">WEAPONS</h3>
+              <div id="pause-weapons" class="build-weapons"></div>
+              <h3 class="panel-title spaced" data-i18n="dom.upgradesPanel">UPGRADES</h3>
+              <div id="pause-upgrades" class="chips"></div>
+            </div>
+          </div>
+          <div class="pause-buttons">
+            <button class="btn big" data-action="resume" data-i18n="dom.resume">RESUME</button>
+            <button class="btn" data-action="save-quit" data-i18n="dom.saveQuit">SAVE &amp; QUIT</button>
+            <button class="btn" data-action="pause-settings" data-i18n="dom.settingsNav">SETTINGS</button>
+            <button class="btn" data-action="pause-howto" data-i18n="dom.howtoNav">HOW TO PLAY</button>
+            <button class="btn danger" data-action="abandon" data-i18n="dom.abandonBtn">ABANDON RUN</button>
+          </div>
+          <div class="pause-hint" data-i18n="dom.pauseHint">Your run is saved automatically when you pause, switch tabs or close the page. Data Shards are credited when the run ends.</div>
+        </div>
+      </section>
+
+      <!-- level up -->
+      <section class="screen overlay levelup" data-screen="levelup">
+        <div class="lvl-head">
+          <div class="lvl-title">LEVEL UP</div>
+          <div class="lvl-sub"></div>
+        </div>
+        <div class="cards" id="cards"></div>
+        <div class="lvl-foot">
+          <button class="btn small" data-action="reroll">REROLL</button>
+          <div class="lvl-hint"></div>
+        </div>
+      </section>
+
+      <!-- district transition -->
+      <section class="screen overlay transition" data-screen="transition" data-action="continue">
+        <div class="tr-wrap">
+          <div class="tr-cleared"></div>
+          <div class="tr-stats"></div>
+          <div class="tr-line"></div>
+          <div class="tr-code"></div>
+          <div class="tr-name"></div>
+          <div class="tr-tag"></div>
+          <div class="transition-bar"><span></span></div>
+          <div class="tr-hint" data-i18n="dom.trHint">SPACE or click to continue</div>
+        </div>
+      </section>
+
+      <!-- results -->
+      <section class="screen overlay results" data-screen="results">
+        <div class="res-wrap">
+          <div class="res-title"></div>
+          <div class="res-sub"></div>
+          <div class="res-grid">
+            <div class="panel"><h3 class="panel-title" data-i18n="dom.runSummary">RUN SUMMARY</h3><div id="res-stats"></div></div>
+            <div class="panel scroll"><h3 class="panel-title" data-i18n="dom.shardsPanel">DATA SHARDS</h3><div id="res-breakdown"></div><div id="res-unlocks"></div></div>
+          </div>
+          <div class="res-buttons">
+            <button class="btn big" data-action="retry" data-i18n="dom.retry">DEPLOY AGAIN</button>
+            <button class="btn" data-action="results-upgrades" data-i18n="dom.upgradesPanel">UPGRADES</button>
+            <button class="btn ghost" data-action="to-menu" data-i18n="dom.mainMenu">MAIN MENU</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="modal" id="modal">
+        <div class="modal-box">
+          <div class="modal-title"></div>
+          <div class="modal-text"></div>
+          <div class="modal-buttons">
+            <button class="btn danger" data-action="modal-yes">YES</button>
+            <button class="btn ghost" data-action="modal-no" data-i18n="dom.cancel">CANCEL</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="toasts"></div>
+    </div>
+  </div>
+
+  <noscript><p style="color:#fff;font-family:sans-serif;padding:40px">NULLWAVE needs JavaScript enabled to run.</p></noscript>
+
+  <script src="js/utils.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/saveSystem.js"></script>
+  <script src="js/particles.js"></script>
+  <script src="js/progression.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/hazards.js"></script>
+  <script src="js/projectiles.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/weapons.js"></script>
+  <script src="js/upgrades.js"></script>
+    <script src="js/contracts.js"></script>
+  <script src="js/enemies.js"></script>
+  <script src="js/bosses.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
