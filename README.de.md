@@ -122,7 +122,7 @@ Ein erfüllter Auftrag bringt Datensplitter, Erfahrung, Leben und bei den schwer
 - **Automatische Effektqualität**, die auf langsamen Rechnern herunterregelt und wieder hochgeht, sobald Luft ist
 - **21 Achievements** und eine Statistikseite
 - **Deutsch und Englisch**, automatisch nach Browsersprache, umschaltbar in den Einstellungen
-- **16:9, 21:9 (Ultrawide) oder Fenster füllen**, dazu FPS-Limit und abschaltbare Scanlines
+- **16:9, 21:9 (Ultrawide) oder Fenster füllen**, dazu FPS-Limit und neun Grafikregler inklusive Helligkeit, Leuchten und Renderauflösung
 - Prozedurale Soundeffekte und **adaptive Musik**: achttaktige Akkordfolgen, eine Melodielinie und ein Arrangement, das beim Erkunden ausdünnt und im Gefecht aufmacht
 
 ---
@@ -155,6 +155,26 @@ Zum Zurücksetzen: **Einstellungen → Spielstand zurücksetzen**, zweimal best�
 Der Spielstand gehört zu genau einem Browser. **Einstellungen → Fortschritt übertragen → CODE EXPORTIEREN** kopiert den kompletten Spielstand samt gespeichertem Run als Textcode. Öffne das Spiel im anderen Browser, drücke **CODE IMPORTIEREN**, füge ihn ein und bestätige. Der Import ersetzt alles, was dort schon gespeichert war.
 
 **Hinweis:** Der Spielstand gehört zum Browser *und* zur Art, wie du das Spiel geöffnet hast. `index.html` direkt öffnen und `http://localhost:8000` benutzen getrennte Spielstände. Browserdaten löschen entfernt den Spielstand ebenfalls.
+
+---
+
+### Grafikeinstellungen
+
+Unter **Einstellungen → Grafik** gibt es für jeden Punkt einen Regler. Sie wirken sofort und werden gespeichert.
+
+| Einstellung | Bereich | Wirkung |
+| --- | --- | --- |
+| Helligkeit | 50–160 % | Hellt das ganze Bild auf oder dunkelt es ab |
+| Kontrast | 70–140 % | Flacht das Bild ab oder verstärkt es |
+| Farbsättigung | 0–160 % | Von Schwarzweiß bis kräftig überzeichnetem Neon |
+| Neon-Leuchten | 30–160 % | Stärke des Glühens um Projektile, Partikel und Aufsammelbares |
+| Randabdunklung | 0–150 % | Die Vignette an den Bildrändern |
+| Scanlines | 0–100 % | CRT-Zeilen, kostenlos (eine Compositor-Ebene, nicht pro Bild gezeichnet) |
+| Blitze & Störungen | 0–100 % | Bildschirmblitze, Trefferblitze und Glitch-Effekte. Runterdrehen, wenn dich Geflacker stört |
+| Bildschirmwackeln | 0–100 % | Kamerawackeln bei Treffern |
+| Renderauflösung | 50–100 % | Rendert mit einem Bruchteil der Fenstergröße. Der schnellste Weg zu mehr Bildern auf schwachen Rechnern |
+
+**Grafik zurücksetzen → STANDARD** stellt alles wieder her.
 
 ---
 

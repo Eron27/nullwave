@@ -13,7 +13,6 @@ const Game = {
   fpsFrames: 0,
   scale: 1,
   quality: '',
-  scanPeriod: 2,
   lastDraw: 0,
   rafLast: 0,
   autoLevel: 'high',
@@ -21,6 +20,7 @@ const Game = {
   autoHighT: 0,
   benchText: '',
   musicT: 0,
+  renderScale: 1,
   pendingAnomaly: false,
   rafSamples: [],
   refreshHz: 0,
@@ -114,11 +114,28 @@ const Game = {
     AudioSys.setVolumes({ master: s.master, music: s.music, sfx: s.sfx });
     Particles.setQuality(this.effectiveQuality());
     FloatText.enabled = s.damageNumbers;
+    this.applyDisplay(s);
     if (this.run) this.autoFire = s.autoFire;
     const eff = this.effectiveQuality();
     if (this.canvas && this.quality !== eff) {
       this.quality = eff;
       this.resize();
+    }
+  },
+
+  // brightness, contrast and colour ride on the compositor, so they cost nothing per frame
+  applyDisplay(s) {
+    Glow.setStrength(s.bloom);
+    if (this.canvas) {
+      const plain = Math.abs(s.brightness - 1) < 0.01 && Math.abs(s.contrast - 1) < 0.01 && Math.abs(s.saturation - 1) < 0.01;
+      this.canvas.style.filter = plain ? '' :
+        'brightness(' + s.brightness.toFixed(2) + ') contrast(' + s.contrast.toFixed(2) + ') saturate(' + s.saturation.toFixed(2) + ')';
+    }
+    const sc = document.getElementById('scanlines');
+    if (sc) sc.style.opacity = String(s.scanlines);
+    if (this.renderScale !== s.renderScale) {
+      this.renderScale = s.renderScale;
+      if (this.canvas) this.resize();
     }
   },
 
@@ -133,15 +150,14 @@ const Game = {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const q = this.effectiveQuality();
     const maxW = q === 'low' ? 1280 : q === 'medium' ? 1920 : 2560;
-    let pw = Math.round(cw * dpr), ph = Math.round(ch * dpr);
+    const rs = U.clamp(SaveSystem.data.settings.renderScale || 1, 0.5, 1);
+    let pw = Math.round(cw * dpr * rs), ph = Math.round(ch * dpr * rs);
     if (pw > maxW) { ph = Math.round((ph * maxW) / pw); pw = maxW; }
     this.canvas.width = pw;
     this.canvas.height = ph;
     this.canvas.style.width = cw + 'px';
     this.canvas.style.height = ch + 'px';
     this.scale = pw / VIEW_W;
-    this.scanPattern = null;
-    this.scanPeriod = Math.max(2, Math.round(2 * (pw / Math.max(1, cw))));
     UI.setScale(cw / VIEW_W);
   },
 
@@ -155,7 +171,6 @@ const Game = {
     VIEW_W = w;
     if (UI.root) UI.root.style.width = VIEW_W + 'px';
     World.initWeather(World.weatherKind);
-    this.scanPattern = null;
   },
 
   // steps effects down when frames get expensive and back up when there is room again,
@@ -747,7 +762,6 @@ const Game = {
       this.canvas.width = sc.w;
       this.canvas.height = sc.h;
       this.scale = sc.w / VIEW_W;
-      this.scanPattern = null;
       Input.mouse.x = VIEW_W * 0.7;
       Input.mouse.y = VIEW_H * 0.35;
       await wait(700);
@@ -1735,7 +1749,6 @@ const Game = {
       World.drawMenu(ctx, this.time);
       World.drawWeather(ctx);
       ctx.drawImage(World.vignette, 0, 0, VIEW_W, VIEW_H);
-      this.drawScanlines(ctx);
       return;
     }
     this.renderGame(ctx);
@@ -1777,39 +1790,26 @@ const Game = {
     this.drawCursor(ctx);
   },
 
-  // drawn straight onto the device pixel grid, otherwise scaling creates moire stripes
-  drawScanlines(ctx) {
-    if (!SaveSystem.data.settings.scanlines) return;
-    if (!this.scanPattern) {
-      const h = Math.max(2, this.scanPeriod || 2);
-      const c = document.createElement('canvas');
-      c.width = 1;
-      c.height = h;
-      const g = c.getContext('2d');
-      g.fillStyle = 'rgba(0,0,0,0.22)';
-      g.fillRect(0, 0, 1, 1);
-      this.scanPattern = ctx.createPattern(c, 'repeat');
-    }
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = this.scanPattern;
-    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    ctx.restore();
-  },
 
   drawScreenFx(ctx) {
+    const st = SaveSystem.data.settings;
+    const vig = st.vignette, fl = st.flashes;
     World.drawWeather(ctx);
-    ctx.drawImage(World.vignette, 0, 0, VIEW_W, VIEW_H);
+    if (vig > 0) {
+      ctx.globalAlpha = Math.min(1, vig);
+      ctx.drawImage(World.vignette, 0, 0, VIEW_W, VIEW_H);
+      ctx.globalAlpha = 1;
+    }
     if (Anomalies.mod(this, 'blackout')) {
       ctx.globalAlpha = 0.72;
       ctx.drawImage(World.vignette, 0, 0, VIEW_W, VIEW_H);
       ctx.drawImage(World.vignette, 0, 0, VIEW_W, VIEW_H);
       ctx.globalAlpha = 1;
     }
-    if (World.flashA > 0) {
+    if (World.flashA > 0 && fl > 0) {
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = World.d.pal.edge;
-      ctx.globalAlpha = World.flashA * 0.2;
+      ctx.globalAlpha = World.flashA * 0.2 * fl;
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
@@ -1818,7 +1818,7 @@ const Game = {
     const low = !p.dead && p.hp / p.stats.maxHp < 0.3;
     const hurtA = Math.max(this.hurtFlash, low ? 0.3 + 0.22 * Math.sin(this.time * 6) : 0);
     if (hurtA > 0) {
-      ctx.globalAlpha = Math.min(1, hurtA);
+      ctx.globalAlpha = Math.min(1, hurtA) * Math.max(0.25, fl);
       ctx.drawImage(World.hurtVignette, 0, 0, VIEW_W, VIEW_H);
       ctx.globalAlpha = 1;
     }
@@ -1826,16 +1826,15 @@ const Game = {
       ctx.fillStyle = 'rgba(70,110,255,0.12)';
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     }
-    if (this.flashA > 0) {
+    if (this.flashA > 0 && fl > 0) {
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = this.flashColor;
-      ctx.globalAlpha = Math.min(1, this.flashA);
+      ctx.globalAlpha = Math.min(1, this.flashA) * fl;
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
     }
-    if (this.glitchT > 0) this.drawGlitch(ctx);
-    this.drawScanlines(ctx);
+    if (this.glitchT > 0 && fl > 0.15) this.drawGlitch(ctx);
   },
 
   drawGlitch(ctx) {

@@ -10,6 +10,7 @@
 <body>
   <div id="app">
     <canvas id="game"></canvas>
+    <div id="scanlines"></div>
 
     <div id="ui">
 
@@ -120,8 +121,6 @@
               </div>
             </div>
             <div class="set-hint" id="fpsHint" hidden></div>
-            <div class="set-row"><label data-i18n="dom.scanlines">Scanline Overlay</label><button class="toggle" data-action="toggle-setting" data-setting="scanlines">ON</button></div>
-            <div class="set-row"><label data-i18n="dom.shakeLabel">Screen Shake</label><input type="range" min="0" max="100" data-setting="shake"><span class="val" data-value-for="shake"></span></div>
             <div class="set-row"><label data-i18n="dom.dmgNumbers">Damage Numbers</label><button class="toggle" data-action="toggle-setting" data-setting="damageNumbers">ON</button></div>
             <div class="set-row"><label data-i18n="dom.autoFireDefault">Auto-Fire by Default</label><button class="toggle" data-action="toggle-setting" data-setting="autoFire">OFF</button></div>
             <div class="set-row"><label data-i18n="dom.showFps">Show FPS</label><button class="toggle" data-action="toggle-setting" data-setting="showFps">OFF</button></div>
@@ -134,6 +133,20 @@
               </div>
             </div>
             <div class="set-row"><label data-i18n="dom.fullscreen">Fullscreen</label><button class="btn small" data-action="fullscreen" data-i18n="dom.toggleBtn">TOGGLE</button></div>
+          </div>
+          <div class="panel">
+            <h3 class="panel-title" data-i18n="dom.graphicsPanel">GRAPHICS</h3>
+            <div class="set-row"><label data-i18n="dom.brightness">Brightness</label><input type="range" min="50" max="160" data-setting="brightness"><span class="val" data-value-for="brightness"></span></div>
+            <div class="set-row"><label data-i18n="dom.contrast">Contrast</label><input type="range" min="70" max="140" data-setting="contrast"><span class="val" data-value-for="contrast"></span></div>
+            <div class="set-row"><label data-i18n="dom.saturation">Colour Saturation</label><input type="range" min="0" max="160" data-setting="saturation"><span class="val" data-value-for="saturation"></span></div>
+            <div class="set-row"><label data-i18n="dom.bloom">Neon Glow</label><input type="range" min="30" max="160" data-setting="bloom"><span class="val" data-value-for="bloom"></span></div>
+            <div class="set-row"><label data-i18n="dom.vignette">Edge Darkening</label><input type="range" min="0" max="150" data-setting="vignette"><span class="val" data-value-for="vignette"></span></div>
+            <div class="set-row"><label data-i18n="dom.scanlines">Scanline Overlay</label><input type="range" min="0" max="100" data-setting="scanlines"><span class="val" data-value-for="scanlines"></span></div>
+            <div class="set-row"><label data-i18n="dom.flashes">Flashes &amp; Glitches</label><input type="range" min="0" max="100" data-setting="flashes"><span class="val" data-value-for="flashes"></span></div>
+            <div class="set-row"><label data-i18n="dom.shakeLabel">Screen Shake</label><input type="range" min="0" max="100" data-setting="shake"><span class="val" data-value-for="shake"></span></div>
+            <div class="set-row"><label data-i18n="dom.renderScale">Render Resolution</label><input type="range" min="50" max="100" data-setting="renderScale"><span class="val" data-value-for="renderScale"></span></div>
+            <div class="set-hint" id="renderHint"></div>
+            <div class="set-row"><label data-i18n="dom.resetGfx">Reset Graphics</label><button class="btn small" data-action="reset-graphics" data-i18n="dom.resetGfxBtn">DEFAULTS</button></div>
           </div>
           <div class="panel transfer-row">
             <h3 class="panel-title" data-i18n="dom.transferPanel">TRANSFER PROGRESS</h3>

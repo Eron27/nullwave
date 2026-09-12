@@ -120,7 +120,7 @@ Completing one pays Data Shards, experience, health and, on the harder jobs, a S
 - **17 permanent upgrades**, weapon and ability unlocks bought with Data Shards
 - **21 achievements** and a statistics screen
 - **English and German interface**, picked from your browser language and switchable in Settings
-- **16:9, 21:9 (ultrawide) or fill-the-window** aspect ratio, plus an FPS limit and a scanline toggle
+- **16:9, 21:9 (ultrawide) or fill-the-window** aspect ratio, an FPS limit, and nine graphics sliders including brightness, glow and render resolution
 - **8 contract types** that drop into every district as optional timed side jobs
 - **8 Signal Anomalies** — a forced risk/reward choice at the start of every district after the first
 - **Automatic effects quality** that steps detail down on slow machines and back up when there is room
@@ -156,6 +156,26 @@ To start over, open **Settings → Reset Save Data** and confirm twice.
 The save belongs to one browser. **Settings → Transfer Progress → EXPORT CODE** copies your whole save, including a suspended run, as a text code. Open the game in the other browser, press **IMPORT CODE**, paste it and confirm. The import replaces everything already stored there.
 
 **Note:** the save belongs to the browser *and* to the way the game was opened. Opening `index.html` directly and opening it via `http://localhost:8000` use separate saves. Clearing your browser's site data also deletes the save.
+
+---
+
+### Graphics settings
+
+**Settings → Graphics** has a slider for each of these. They apply instantly and are saved.
+
+| Setting | Range | What it does |
+| --- | --- | --- |
+| Brightness | 50–160% | Lightens or darkens the whole picture |
+| Contrast | 70–140% | Flattens or deepens the image |
+| Colour Saturation | 0–160% | From black and white to heavily saturated neon |
+| Neon Glow | 30–160% | Strength of the glow around projectiles, particles and pickups |
+| Edge Darkening | 0–150% | The vignette around the screen edges |
+| Scanline Overlay | 0–100% | CRT scanlines, free of charge (a compositor layer, not drawn per frame) |
+| Flashes & Glitches | 0–100% | Screen flashes, hit flashes and glitch effects. Turn it down if flashing bothers you |
+| Screen Shake | 0–100% | Camera shake on impacts |
+| Render Resolution | 50–100% | Renders at a fraction of the window size. The quickest way to gain frames on a weak machine |
+
+**Reset Graphics → DEFAULTS** puts all of them back.
 
 ---
 

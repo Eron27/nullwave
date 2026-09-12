@@ -3,6 +3,16 @@
 
 const Glow = {
   cache: new Map(),
+  strength: 1,
+
+  // bloom setting rebuilds the sprites, so every glow in the game follows it
+  setStrength(v) {
+    const n = U.clamp(v, 0, 1.6);
+    if (Math.abs(n - this.strength) < 0.01) return;
+    this.strength = n;
+    this.cache.clear();
+  },
+
   get(color) {
     let c = this.cache.get(color);
     if (c) return c;
@@ -11,9 +21,10 @@ const Glow = {
     const g = c.getContext('2d');
     const [r, gg, b] = U.hexToRgb(color);
     const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    grad.addColorStop(0, 'rgba(255,255,255,1)');
-    grad.addColorStop(0.16, `rgba(${r},${gg},${b},0.95)`);
-    grad.addColorStop(0.42, `rgba(${r},${gg},${b},0.32)`);
+    const k = this.strength;
+    grad.addColorStop(0, `rgba(255,255,255,${Math.min(1, k)})`);
+    grad.addColorStop(0.16, `rgba(${r},${gg},${b},${0.95 * k})`);
+    grad.addColorStop(0.42, `rgba(${r},${gg},${b},${0.32 * k})`);
     grad.addColorStop(1, `rgba(${r},${gg},${b},0)`);
     g.fillStyle = grad;
     g.fillRect(0, 0, 64, 64);
@@ -29,8 +40,9 @@ const Glow = {
     const g = c.getContext('2d');
     const [r, gg, b] = U.hexToRgb(color);
     const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    grad.addColorStop(0, `rgba(${r},${gg},${b},0.55)`);
-    grad.addColorStop(0.5, `rgba(${r},${gg},${b},0.18)`);
+    const k = this.strength;
+    grad.addColorStop(0, `rgba(${r},${gg},${b},${0.55 * k})`);
+    grad.addColorStop(0.5, `rgba(${r},${gg},${b},${0.18 * k})`);
     grad.addColorStop(1, `rgba(${r},${gg},${b},0)`);
     g.fillStyle = grad;
     g.fillRect(0, 0, 64, 64);

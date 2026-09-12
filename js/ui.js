@@ -421,6 +421,15 @@ const UI = {
           }, 50);
         });
         break;
+      case 'reset-graphics': {
+        const d = SaveSystem.defaults().settings;
+        for (const k of ['brightness', 'contrast', 'saturation', 'bloom', 'vignette', 'scanlines', 'flashes', 'renderScale', 'shake']) s.settings[k] = d[k];
+        SaveSystem.save();
+        Game.applySettings();
+        this.build_settings();
+        AudioSys.play('uiClick');
+        break;
+      }
       case 'export-save':
         this.exportSave();
         break;
@@ -671,6 +680,19 @@ const UI = {
 
   // tells the player what the browser really delivers, so a 60 hz cap is visible
   refreshNote() {
+    const rh = document.getElementById('renderHint');
+    if (rh && Game.canvas) {
+      const rt = Lang.t('dom.renderNote', { w: Game.canvas.width, h: Game.canvas.height });
+      if (rh.textContent !== rt) rh.textContent = rt;
+      rh.hidden = false;
+      rh.classList.remove('warn');
+    }
+    const qn2 = document.getElementById('qualityNote');
+    if (qn2) {
+      const auto2 = SaveSystem.data.settings.particles === 'auto';
+      const qt2 = auto2 ? Lang.t('dom.qualityNote', { level: Game.autoLevel.toUpperCase() }) : '';
+      if (qn2.textContent !== qt2) qn2.textContent = qt2;
+    }
     const el = document.getElementById('refreshNote');
     if (!el) return;
     const hz = Game.refreshHz | 0;
@@ -703,7 +725,7 @@ const UI = {
     const tnote = document.getElementById('transferNote');
     if (tnote) { tnote.textContent = ''; tnote.classList.remove('warn'); }
     this.transferMode = null;
-    for (const key of ['master', 'music', 'sfx', 'shake']) {
+    for (const key of ['master', 'music', 'sfx', 'shake', 'brightness', 'contrast', 'saturation', 'bloom', 'vignette', 'scanlines', 'flashes', 'renderScale']) {
       const input = el.querySelector('[data-setting="' + key + '"]');
       if (input) input.value = Math.round(st[key] * 100);
       const label = el.querySelector('[data-value-for="' + key + '"]');

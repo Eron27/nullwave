@@ -362,9 +362,11 @@ b { font-weight: 700; }
 .c-rare { color: var(--rare); }
 .c-epic { color: var(--epic); }
 
-::-webkit-scrollbar { width: 8px; }
+* { scrollbar-width: thin; scrollbar-color: rgba(41, 231, 255, 0.45) rgba(255, 255, 255, 0.05); }
+::-webkit-scrollbar { width: 10px; }
 ::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.04); }
-::-webkit-scrollbar-thumb { background: rgba(41, 231, 255, 0.3); }
+::-webkit-scrollbar-thumb { background: rgba(41, 231, 255, 0.45); border-radius: 5px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(41, 231, 255, 0.7); }
 
 /* ---------- deploy ---------- */
 
@@ -505,9 +507,12 @@ b { font-weight: 700; }
 .char-list {
   flex: 1;
   min-height: 0;
+  overflow-y: auto;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 22px;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-auto-rows: min-content;
+  gap: 20px;
+  padding-right: 8px;
 }
 
 .char-card {
@@ -551,10 +556,14 @@ b { font-weight: 700; }
 /* ---------- settings ---------- */
 
 .settings-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   display: grid;
   grid-template-columns: 1fr 1fr;
   align-content: start;
   gap: 20px;
+  padding-right: 8px;
 }
 
 .set-row {
@@ -669,9 +678,12 @@ input[type='range']::-moz-range-thumb {
 .records-grid {
   flex: 1;
   min-height: 0;
+  overflow-y: auto;
   display: grid;
   grid-template-columns: 440px 1fr;
+  align-content: start;
   gap: 20px;
+  padding-right: 8px;
 }
 
 .rec {
@@ -1020,3 +1032,18 @@ input[type='range']::-moz-range-thumb {
 
 .c-danger { color: #ff6b6b; }
 .card-desc b.c-danger { display: block; margin-bottom: 6px; }
+
+/* crt scanlines as a compositor layer, so they cost nothing per frame */
+#scanlines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.55;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0px,
+    rgba(0, 0, 0, 0) 1px,
+    rgba(0, 0, 0, 0.4) 1px,
+    rgba(0, 0, 0, 0.4) 2px
+  );
+}
