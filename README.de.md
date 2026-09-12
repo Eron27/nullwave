@@ -172,9 +172,23 @@ Unter **Einstellungen → Grafik** gibt es für jeden Punkt einen Regler. Sie wi
 | Scanlines | 0–100 % | CRT-Zeilen, kostenlos (eine Compositor-Ebene, nicht pro Bild gezeichnet) |
 | Blitze & Störungen | 0–100 % | Bildschirmblitze, Trefferblitze und Glitch-Effekte. Runterdrehen, wenn dich Geflacker stört |
 | Bildschirmwackeln | 0–100 % | Kamerawackeln bei Treffern |
-| Renderauflösung | 50–100 % | Rendert mit einem Bruchteil der Fenstergröße. Der schnellste Weg zu mehr Bildern auf schwachen Rechnern |
+| Renderauflösung | AUTO / 720p / 1080p / 1440p / 4K | Die Auflösung, mit der das Spiel tatsächlich rendert (siehe unten) |
 
-**Grafik zurücksetzen → STANDARD** stellt alles wieder her.
+Jeder Regler läuft von 0 % bis 200 %, der Standard liegt bei 100 % und ist durch einen Strich in der Mitte der Leiste markiert. **Grafik zurücksetzen → STANDARD** stellt alles wieder her.
+
+### Renderauflösung
+
+Das Spiel rendert in eine Zeichenfläche, und der Browser skaliert diese auf dein Fenster. Die Voreinstellung legt die Breite fest, die Höhe folgt deinem Seitenverhältnis.
+
+| Voreinstellung | Fläche bei 16:9 | Wann sinnvoll |
+| --- | --- | --- |
+| **AUTO** | Fenstergröße × Pixelverhältnis, begrenzt durch die Effektqualität | Standard. Passt sich dem Fenster an |
+| **720p** | 1280 × 720 | Schwacher Rechner oder Akkubetrieb. Das Bild wird hochskaliert und wirkt weicher |
+| **1080p** | 1920 × 1080 | Sicherer Mittelweg |
+| **1440p** | 2560 × 1440 | Scharf auf großen Bildschirmen |
+| **4K** | 3840 × 2160 | Viermal so viele Pixel wie 1080p. Nur auf einem 4K-Bildschirm sinnvoll — in einem kleineren Fenster kostet es nur Bilder für minimal weichere Kanten |
+
+Die Zeile unter der Einstellung zeigt die Flächengröße, wie breit dein Fenster wirklich ist, und warnt, wenn beides stark auseinanderliegt. Eine feste Voreinstellung übersteuert die Auflösungsgrenze der Effektqualität.
 
 ---
 

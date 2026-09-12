@@ -393,6 +393,11 @@ const UI = {
         AudioSys.play('uiClick');
         this.build_settings();
         break;
+      case 'set-res': {
+        const v = el.dataset.value;
+        this.setSetting('resolution', v === 'auto' ? 'auto' : Number(v));
+        break;
+      }
       case 'set-fps':
         this.setSetting('fpsLimit', Number(el.dataset.value));
         AudioSys.play('uiClick');
@@ -682,10 +687,14 @@ const UI = {
   refreshNote() {
     const rh = document.getElementById('renderHint');
     if (rh && Game.canvas) {
-      const rt = Lang.t('dom.renderNote', { w: Game.canvas.width, h: Game.canvas.height });
+      const cw = Math.round(Game.canvas.getBoundingClientRect().width * (window.devicePixelRatio || 1));
+      let rt = Lang.t('dom.renderNote', { w: Game.canvas.width, h: Game.canvas.height, d: cw });
+      let warn = false;
+      if (Game.canvas.width > cw * 1.35) { rt += ' ' + Lang.t('dom.renderOver'); warn = true; }
+      else if (Game.canvas.width < cw * 0.75) { rt += ' ' + Lang.t('dom.renderUnder'); warn = true; }
       if (rh.textContent !== rt) rh.textContent = rt;
       rh.hidden = false;
-      rh.classList.remove('warn');
+      rh.classList.toggle('warn', warn);
     }
     const qn2 = document.getElementById('qualityNote');
     if (qn2) {
@@ -725,7 +734,7 @@ const UI = {
     const tnote = document.getElementById('transferNote');
     if (tnote) { tnote.textContent = ''; tnote.classList.remove('warn'); }
     this.transferMode = null;
-    for (const key of ['master', 'music', 'sfx', 'shake', 'brightness', 'contrast', 'saturation', 'bloom', 'vignette', 'scanlines', 'flashes', 'renderScale']) {
+    for (const key of ['master', 'music', 'sfx', 'shake', 'brightness', 'contrast', 'saturation', 'bloom', 'vignette', 'scanlines', 'flashes']) {
       const input = el.querySelector('[data-setting="' + key + '"]');
       if (input) input.value = Math.round(st[key] * 100);
       const label = el.querySelector('[data-value-for="' + key + '"]');
@@ -740,6 +749,10 @@ const UI = {
     el.querySelectorAll('[data-action="set-lang"]').forEach(b => b.classList.toggle('on', b.dataset.value === Lang.code));
     el.querySelectorAll('[data-action="set-aspect"]').forEach(b => b.classList.toggle('on', b.dataset.value === st.aspect));
     el.querySelectorAll('[data-action="set-fps"]').forEach(b => b.classList.toggle('on', Number(b.dataset.value) === st.fpsLimit));
+    el.querySelectorAll('[data-action="set-res"]').forEach(b => {
+      const v = b.dataset.value === 'auto' ? 'auto' : Number(b.dataset.value);
+      b.classList.toggle('on', v === st.resolution);
+    });
     el.querySelector('.reset-row').style.display = Game.state === 'paused' ? 'none' : '';
   },
 

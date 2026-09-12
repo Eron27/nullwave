@@ -173,9 +173,23 @@ The save belongs to one browser. **Settings → Transfer Progress → EXPORT COD
 | Scanline Overlay | 0–100% | CRT scanlines, free of charge (a compositor layer, not drawn per frame) |
 | Flashes & Glitches | 0–100% | Screen flashes, hit flashes and glitch effects. Turn it down if flashing bothers you |
 | Screen Shake | 0–100% | Camera shake on impacts |
-| Render Resolution | 50–100% | Renders at a fraction of the window size. The quickest way to gain frames on a weak machine |
+| Render Resolution | AUTO / 720p / 1080p / 1440p / 4K | The resolution the game actually renders at (see below) |
 
-**Reset Graphics → DEFAULTS** puts all of them back.
+Every slider runs from 0% to 200% with the default at 100%, marked by a tick in the middle of the track. **Reset Graphics → DEFAULTS** puts all of them back.
+
+### Render resolution
+
+The game renders into a canvas and the browser scales that canvas to your window. The preset sets the canvas width; the height follows your aspect ratio setting.
+
+| Preset | Canvas at 16:9 | When to use it |
+| --- | --- | --- |
+| **AUTO** | Window size × pixel ratio, capped by Effects Quality | The default. Matches whatever your window is |
+| **720p** | 1280 × 720 | Weak machine or laptop battery. Picture is upscaled and looks softer |
+| **1080p** | 1920 × 1080 | Safe middle ground |
+| **1440p** | 2560 × 1440 | Sharp on large displays |
+| **4K** | 3840 × 2160 | Four times the pixels of 1080p. Only worth it on a 4K display — in a smaller window it just costs frames for slightly smoother edges |
+
+The line under the setting tells you the canvas size, how wide your window actually is, and warns when the two are badly mismatched. A fixed preset overrides the Effects Quality resolution cap.
 
 ---
 

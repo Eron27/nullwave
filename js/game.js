@@ -20,7 +20,7 @@ const Game = {
   autoHighT: 0,
   benchText: '',
   musicT: 0,
-  renderScale: 1,
+  renderMode: 'auto',
   pendingAnomaly: false,
   rafSamples: [],
   refreshHz: 0,
@@ -132,9 +132,9 @@ const Game = {
         'brightness(' + s.brightness.toFixed(2) + ') contrast(' + s.contrast.toFixed(2) + ') saturate(' + s.saturation.toFixed(2) + ')';
     }
     const sc = document.getElementById('scanlines');
-    if (sc) sc.style.opacity = String(s.scanlines);
-    if (this.renderScale !== s.renderScale) {
-      this.renderScale = s.renderScale;
+    if (sc) sc.style.opacity = String(Math.min(1, 0.55 * s.scanlines));
+    if (this.renderMode !== s.resolution) {
+      this.renderMode = s.resolution;
       if (this.canvas) this.resize();
     }
   },
@@ -147,12 +147,23 @@ const Game = {
     const app = document.getElementById('app');
     app.style.width = cw + 'px';
     app.style.height = ch + 'px';
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const q = this.effectiveQuality();
-    const maxW = q === 'low' ? 1280 : q === 'medium' ? 1920 : 2560;
-    const rs = U.clamp(SaveSystem.data.settings.renderScale || 1, 0.5, 1);
-    let pw = Math.round(cw * dpr * rs), ph = Math.round(ch * dpr * rs);
-    if (pw > maxW) { ph = Math.round((ph * maxW) / pw); pw = maxW; }
+    // the canvas renders at its own resolution and the browser scales it to the window
+    const res = SaveSystem.data.settings.resolution;
+    let pw, ph;
+    if (res === 'auto') {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const q = this.effectiveQuality();
+      const maxW = q === 'low' ? 1280 : q === 'medium' ? 1920 : 2560;
+      pw = Math.round(cw * dpr);
+      ph = Math.round(ch * dpr);
+      if (pw > maxW) { ph = Math.round((ph * maxW) / pw); pw = maxW; }
+    } else {
+      // a chosen resolution wins over the quality cap, height follows the aspect
+      pw = Math.round(Number(res) / 2) * 2;
+      ph = Math.round((pw * VIEW_H) / VIEW_W / 2) * 2;
+    }
+    pw = Math.max(320, pw);
+    ph = Math.max(180, ph);
     this.canvas.width = pw;
     this.canvas.height = ph;
     this.canvas.style.width = cw + 'px';
@@ -741,7 +752,8 @@ const Game = {
       { w: 1920, h: 1080, n: 400 },
       { w: 2560, h: 1440, n: 400 },
       { w: 3440, h: 1440, n: 400 },
-      { w: 3440, h: 1440, n: 700 },
+      { w: 3840, h: 2160, n: 400 },
+      { w: 3840, h: 2160, n: 700 },
     ];
     const types = ['crawler', 'swarm', 'drone', 'tank', 'bomber', 'sniper', 'shield', 'mortar', 'splitter', 'wraith'];
     const out = [];

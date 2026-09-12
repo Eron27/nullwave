@@ -30,14 +30,14 @@ const SaveSystem = {
         autoFire: false,
         particles: 'auto',
         showFps: false,
-        scanlines: 0.55,
+        scanlines: 1,
         brightness: 1,
         contrast: 1,
         saturation: 1,
         bloom: 1,
         vignette: 1,
         flashes: 1,
-        renderScale: 1,
+        resolution: 'auto',
         fpsLimit: 0,
         aspect: '16:9',
         language: '',
@@ -137,21 +137,22 @@ const SaveSystem = {
     s.master = num(s.master, 0, 1, 0.8);
     s.music = num(s.music, 0, 1, 0.5);
     s.sfx = num(s.sfx, 0, 1, 0.8);
-    s.shake = num(s.shake, 0, 1, 1);
+    s.shake = num(s.shake, 0, 2, 1);
     if (!['auto', 'low', 'medium', 'high'].includes(s.particles)) s.particles = 'auto';
     if (![0, 60, 120, 144, 240].includes(s.fpsLimit)) s.fpsLimit = 0;
     if (!['16:9', '21:9', 'auto'].includes(s.aspect)) s.aspect = '16:9';
     if (!['', 'de', 'en'].includes(s.language)) s.language = '';
-    // the overlay used to be a simple on/off switch
-    if (typeof s.scanlines === 'boolean') s.scanlines = s.scanlines ? 0.55 : 0;
-    s.scanlines = num(s.scanlines, 0, 1, 0.55);
-    s.brightness = num(s.brightness, 0.5, 1.6, 1);
-    s.contrast = num(s.contrast, 0.7, 1.4, 1);
-    s.saturation = num(s.saturation, 0, 1.6, 1);
-    s.bloom = num(s.bloom, 0.3, 1.6, 1);
-    s.vignette = num(s.vignette, 0, 1.5, 1);
-    s.flashes = num(s.flashes, 0, 1, 1);
-    s.renderScale = num(s.renderScale, 0.5, 1, 1);
+    // every graphics slider is a multiplier: 1 is the default, 0 is off, 2 is double
+    if (typeof s.scanlines === 'boolean') s.scanlines = s.scanlines ? 1 : 0;
+    if (Math.abs(s.scanlines - 0.55) < 0.001) s.scanlines = 1;
+    s.scanlines = num(s.scanlines, 0, 2, 1);
+    s.brightness = num(s.brightness, 0, 2, 1);
+    s.contrast = num(s.contrast, 0, 2, 1);
+    s.saturation = num(s.saturation, 0, 2, 1);
+    s.bloom = num(s.bloom, 0, 2, 1);
+    s.vignette = num(s.vignette, 0, 2, 1);
+    s.flashes = num(s.flashes, 0, 2, 1);
+    if (!['auto', 1280, 1600, 1920, 2560, 3840].includes(s.resolution)) s.resolution = 'auto';
     if (!d.unlockedWeapons.includes('pistol')) d.unlockedWeapons.unshift('pistol');
     if (!d.unlockedCharacters.includes('unit07')) d.unlockedCharacters.unshift('unit07');
     d.unlockedWeapons = [...new Set(d.unlockedWeapons)];
