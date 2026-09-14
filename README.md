@@ -197,7 +197,7 @@ The line under the setting tells you the canvas size, how wide your window actua
 
 A current desktop version of **Chrome, Edge, Firefox or Safari**. A keyboard and mouse are required. The game scales to any window size and supports 16:9, 21:9 and window-filling aspect ratios (**Settings → Aspect Ratio**).
 
-Frame rate follows your monitor's refresh rate; the browser cannot draw faster than the display. **Settings → FPS Limit** can cap it at 60, 120, 144 or 240 to save power. If performance drops, set **Settings → Effects Quality** to *Medium* or *Low*.
+Frame rate follows your monitor's refresh rate; the browser cannot draw faster than the display. The **Settings → FPS Limit** slider caps it at any value from 30 to 360 frames per second (arrow keys move it by exactly 1); the far right end is *Unlimited* — as many frames as your monitor shows. A small tick on the slider marks your monitor's refresh rate; a limit to the right of it changes nothing. Values that divide the refresh rate evenly (60, 90 or 180 on a 180 Hz display) run the smoothest. Any other value still averages out exactly, but the spacing between frames varies slightly. If performance drops, set **Settings → Effects Quality** to *Medium* or *Low*.
 
 **High refresh rate monitors:** Settings shows the rate the browser is actually delivering, next to *FPS Limit*. **Safari on macOS limits web pages to 60 frames per second**, even on a 144 or 180 Hz display — measured on a 180 Hz monitor, Safari delivered 59 Hz while Chrome delivered 179 Hz on the same machine. For high frame rates use Chrome, Edge or Firefox. If those also show 60 Hz, check macOS → Displays → Refresh Rate, turn off Low Power Mode and make sure the window sits on the fast monitor.
 

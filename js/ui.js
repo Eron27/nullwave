@@ -229,6 +229,7 @@ const UI = {
       }
     });
     this.root.addEventListener('input', (e) => {
+      if (e.target.id === 'fpsSlider') { this.setFpsLimit(e.target); return; }
       const key = e.target.dataset.setting;
       if (key) this.setSetting(key, Number(e.target.value) / 100);
     });
@@ -274,7 +275,8 @@ const UI = {
       if (this.transitionT >= 4 || skip) this.finishTransition();
     }
     const ae = document.activeElement;
-    const typing = ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT');
+    // a focused slider takes no text, so escape still steps back
+    const typing = ae && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && ae.type !== 'range'));
     if (!typing && Game.state === 'menu' && Input.wasPressed('Escape')) {
       if (this.modal.classList.contains('active')) this.closeModal();
       else if (this.current && this.current !== 'title') this.back();
@@ -398,11 +400,6 @@ const UI = {
         this.setSetting('resolution', v === 'auto' ? 'auto' : Number(v));
         break;
       }
-      case 'set-fps':
-        this.setSetting('fpsLimit', Number(el.dataset.value));
-        AudioSys.play('uiClick');
-        this.build_settings();
-        break;
       case 'set-quality':
         this.setSetting('particles', el.dataset.value);
         AudioSys.play('uiClick');
@@ -428,7 +425,7 @@ const UI = {
         break;
       case 'reset-graphics': {
         const d = SaveSystem.defaults().settings;
-        for (const k of ['brightness', 'contrast', 'saturation', 'bloom', 'vignette', 'scanlines', 'flashes', 'renderScale', 'shake']) s.settings[k] = d[k];
+        for (const k of ['brightness', 'contrast', 'saturation', 'bloom', 'vignette', 'scanlines', 'flashes', 'resolution', 'shake']) s.settings[k] = d[k];
         SaveSystem.save();
         Game.applySettings();
         this.build_settings();
@@ -470,6 +467,20 @@ const UI = {
     Game.applySettings();
     const label = this.root.querySelector('[data-value-for="' + key + '"]');
     if (label && typeof value === 'number') label.textContent = Math.round(value * 100) + '%';
+  },
+
+  // the far right end of the slider is unlimited, stored as 0
+  setFpsLimit(input) {
+    const v = Number(input.value);
+    this.setSetting('fpsLimit', v >= Number(input.max) ? 0 : v);
+    this.fpsLabel();
+  },
+
+  fpsLabel() {
+    const val = document.getElementById('fpsVal');
+    if (!val) return;
+    const lim = SaveSystem.data.settings.fpsLimit;
+    val.textContent = lim ? lim + ' FPS' : Lang.t('dom.fpsUnlimited');
   },
 
   // ---------- progress transfer ----------
@@ -705,6 +716,14 @@ const UI = {
     const el = document.getElementById('refreshNote');
     if (!el) return;
     const hz = Game.refreshHz | 0;
+    // marks the display rate on the fps slider, a limit beyond it changes nothing
+    const fs = document.getElementById('fpsSlider');
+    if (fs && this.fpsTickHz !== hz) {
+      this.fpsTickHz = hz;
+      const p = (hz - Number(fs.min)) / (Number(fs.max) - Number(fs.min));
+      if (p > 0 && p < 1) fs.style.setProperty('--tick', p.toFixed(4));
+      else fs.style.removeProperty('--tick');
+    }
     if (!hz) { el.textContent = ''; return; }
     const txt = Lang.t('dom.refreshNote', { hz: hz });
     if (el.textContent !== txt) el.textContent = txt;
@@ -748,7 +767,9 @@ const UI = {
     el.querySelectorAll('[data-action="set-quality"]').forEach(b => b.classList.toggle('on', b.dataset.value === st.particles));
     el.querySelectorAll('[data-action="set-lang"]').forEach(b => b.classList.toggle('on', b.dataset.value === Lang.code));
     el.querySelectorAll('[data-action="set-aspect"]').forEach(b => b.classList.toggle('on', b.dataset.value === st.aspect));
-    el.querySelectorAll('[data-action="set-fps"]').forEach(b => b.classList.toggle('on', Number(b.dataset.value) === st.fpsLimit));
+    const fps = document.getElementById('fpsSlider');
+    if (fps) fps.value = st.fpsLimit || fps.max;
+    this.fpsLabel();
     el.querySelectorAll('[data-action="set-res"]').forEach(b => {
       const v = b.dataset.value === 'auto' ? 'auto' : Number(b.dataset.value);
       b.classList.toggle('on', v === st.resolution);

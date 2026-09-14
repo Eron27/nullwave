@@ -139,7 +139,8 @@ const SaveSystem = {
     s.sfx = num(s.sfx, 0, 1, 0.8);
     s.shake = num(s.shake, 0, 2, 1);
     if (!['auto', 'low', 'medium', 'high'].includes(s.particles)) s.particles = 'auto';
-    if (![0, 60, 120, 144, 240].includes(s.fpsLimit)) s.fpsLimit = 0;
+    // 0 is unlimited, anything else is a cap in whole frames the slider can reach
+    s.fpsLimit = s.fpsLimit === 0 ? 0 : Math.round(num(s.fpsLimit, 30, 360, 0));
     if (!['16:9', '21:9', 'auto'].includes(s.aspect)) s.aspect = '16:9';
     if (!['', 'de', 'en'].includes(s.language)) s.language = '';
     // every graphics slider is a multiplier: 1 is the default, 0 is off, 2 is double

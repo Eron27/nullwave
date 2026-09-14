@@ -111,14 +111,8 @@
                 <button data-action="set-aspect" data-value="auto" data-i18n="dom.aspectAuto">FILL WINDOW</button>
               </div>
             </div>
-            <div class="set-row"><label data-i18n="dom.fpsLimit">FPS Limit</label><span class="set-note" id="refreshNote"></span>
-              <div class="seg">
-                <button data-action="set-fps" data-value="60">60</button>
-                <button data-action="set-fps" data-value="120">120</button>
-                <button data-action="set-fps" data-value="144">144</button>
-                <button data-action="set-fps" data-value="240">240</button>
-                <button data-action="set-fps" data-value="0" data-i18n="dom.fpsDisplay">MAX</button>
-              </div>
+            <div class="set-row fps-row"><label data-i18n="dom.fpsLimit">FPS Limit</label><span class="set-note" id="refreshNote"></span>
+              <input type="range" min="30" max="361" step="1" id="fpsSlider"><span class="val" id="fpsVal"></span>
             </div>
             <div class="set-hint" id="fpsHint" hidden></div>
             <div class="set-row"><label data-i18n="dom.dmgNumbers">Damage Numbers</label><button class="toggle" data-action="toggle-setting" data-setting="damageNumbers">ON</button></div>

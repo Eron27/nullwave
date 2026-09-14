@@ -13,7 +13,7 @@ const Game = {
   fpsFrames: 0,
   scale: 1,
   quality: '',
-  lastDraw: 0,
+  nextDraw: 0,
   rafLast: 0,
   autoLevel: 'high',
   autoLowT: 0,
@@ -229,13 +229,19 @@ const Game = {
 
   loop(ts) {
     this.measureRefresh(ts);
-    // half a display frame of slack, otherwise a limit the display cannot divide skips twice
+    // frames follow an ideal schedule, so a limit the display cannot divide still averages out exactly;
+    // half a display frame of slack absorbs timestamp jitter
     const limit = SaveSystem.data.settings.fpsLimit | 0;
-    if (limit > 0 && ts - this.lastDraw < 1000 / limit - (this.refreshMs || 16.7) * 0.5) {
-      requestAnimationFrame((t) => this.loop(t));
-      return;
+    if (limit > 0) {
+      const interval = 1000 / limit;
+      if (ts < this.nextDraw - (this.refreshMs || 16.7) * 0.5) {
+        requestAnimationFrame((t) => this.loop(t));
+        return;
+      }
+      this.nextDraw += interval;
+      // fell behind (slow display, stalled tab): restart the schedule instead of catching up
+      if (this.nextDraw < ts) this.nextDraw = ts + interval;
     }
-    this.lastDraw = ts;
     let dt = (ts - this.last) / 1000;
     this.last = ts;
     if (!(dt >= 0)) dt = 0;

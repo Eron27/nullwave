@@ -11,7 +11,9 @@ const Input = {
   init(canvas) {
     this.canvas = canvas;
     window.addEventListener('keydown', (e) => {
-      if (this.blockCodes.has(e.code) && Game.state !== 'menu') e.preventDefault();
+      // arrow keys fine-tune a focused settings slider, also from the pause menu
+      const slider = e.code.startsWith('Arrow') && e.target.type === 'range' && UI.current === 'settings';
+      if (this.blockCodes.has(e.code) && Game.state !== 'menu' && !slider) e.preventDefault();
       if (e.repeat) return;
       this.keys[e.code] = true;
       this.pressed[e.code] = true;
