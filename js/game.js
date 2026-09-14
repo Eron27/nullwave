@@ -750,50 +750,136 @@ const Game = {
     else if (this.pendingChest > 0) this.openLevelUp(true);
   },
 
-  // stress test for real hardware: ?debug&bench in the address bar
+  // stress test for real hardware: ?debug&bench in the address bar. Plays the late, densest part of
+  // several districts with a fixed seed and fixed steps, so two runs on the same machine compare directly.
+  // Reports cpu time per frame (update and render) and canvas calls per frame; gpu raster is not included.
+  // options: &scenes=0,2,5 (district indices) &w=1920 (canvas width) &hz=120 &frames=480 &quality=low|medium|high
   async runBench() {
-    const wait = (ms) => new Promise(r => setTimeout(r, ms));
-    const scenes = [
-      { w: 1920, h: 1080, n: 150 },
-      { w: 1920, h: 1080, n: 400 },
-      { w: 2560, h: 1440, n: 400 },
-      { w: 3440, h: 1440, n: 400 },
-      { w: 3840, h: 2160, n: 400 },
-      { w: 3840, h: 2160, n: 700 },
-    ];
-    const types = ['crawler', 'swarm', 'drone', 'tank', 'bomber', 'sniper', 'shield', 'mortar', 'splitter', 'wraith'];
+    const q = new URLSearchParams(location.search);
+    const scenes = (q.get('scenes') || '0,2,5').split(',').map(Number).filter(i => i >= 0 && i < DISTRICTS.length);
+    const w = U.clamp(Number(q.get('w')) || 1920, 320, 7680);
+    const hz = U.clamp(Number(q.get('hz')) || 120, 30, 360);
+    const frames = U.clamp(Number(q.get('frames')) || 480, 60, 5000);
+    const s = SaveSystem.data.settings;
+    const quality = s.particles;
+    if (['low', 'medium', 'high'].includes(q.get('quality'))) s.particles = q.get('quality');
+    this.applySettings();
+    const raf = () => new Promise(r => requestAnimationFrame(r));
+    const pct = (a, p) => { const b = a.slice().sort((x, y) => x - y); return +b[Math.min(b.length - 1, Math.floor(b.length * p))].toFixed(2); };
+    const seeded = (seed) => () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const real = { random: Math.random, loop: this.loop, play: AudioSys.play, save: SaveSystem.save, snapshot: this.saveRunSnapshot, levelUp: this.openLevelUp, anomaly: this.openAnomaly };
+    // the normal loop idles while the bench drives every frame; cards, anomalies, sound and saving stay out of the way
+    this.loop = function () { requestAnimationFrame((t) => this.loop(t)); };
+    AudioSys.play = () => {};
+    SaveSystem.save = () => {};
+    this.saveRunSnapshot = () => {};
+    this.openLevelUp = function () { this.levelQueue = 0; this.pendingChest = 0; };
+    this.openAnomaly = function () { this.pendingAnomaly = false; };
+    const step = (dt) => {
+      this.update(dt);
+      Input.endFrame();
+      if (this.state !== 'playing') this.state = 'playing';
+    };
     const out = [];
     this.benchText = 'BENCHMARK RUNNING';
-    for (const sc of scenes) {
-      this.startRun();
-      this.god = true;
-      this.autoFire = true;
-      const p = this.player;
-      for (let i = 0; i < 25; i++) { p.level++; this.levelQueue++; }
-      p.xpNext = Player.xpFor(p.level);
-      while (this.levelQueue > 0) { this.levelQueue--; const cards = Upgrades.roll(p, this, 3, null); this.chooseCardSilent(cards[0]); }
-      this.state = 'playing';
-      for (let i = 0; i < sc.n; i++) {
-        const a2 = Math.random() * TAU, r = 120 + Math.random() * 900;
-        Enemies.spawn(U.pick(types), p.x + Math.cos(a2) * r, p.y + Math.sin(a2) * r, { noSpawnAnim: true });
+    try {
+      for (const di of scenes) {
+        Math.random = seeded(1337 + di);
+        this.startRun();
+        this.god = true;
+        this.autoFire = true;
+        const p = this.player;
+        for (let i = 0; i < 25; i++) {
+          p.level++;
+          const cards = Upgrades.roll(p, this, 3, null);
+          if (cards[0]) this.chooseCardSilent(cards[0]);
+        }
+        p.xpNext = Player.xpFor(p.level);
+        if (di > 0) this.loadDistrict(di);
+        this.resetTransient();
+        this.run.districtTime = Math.max(0, DISTRICTS[di].duration - 65);
+        Input.mouse.x = VIEW_W * 0.7;
+        Input.mouse.y = VIEW_H * 0.35;
+        this.canvas.width = w;
+        this.canvas.height = Math.round((w * VIEW_H) / VIEW_W / 2) * 2;
+        this.scale = w / VIEW_W;
+        // 45 simulated seconds let the director fill the district up to its cap
+        for (let i = 0; i < 45 * 60; i++) step(1 / 60);
+        const upd = [], rnd = [], tot = [];
+        for (let f = 0; f < frames; f++) {
+          await raf();
+          const t0 = performance.now();
+          step(1 / hz);
+          const t1 = performance.now();
+          this.render();
+          const t2 = performance.now();
+          upd.push(t1 - t0);
+          rnd.push(t2 - t1);
+          tot.push(t2 - t0);
+        }
+        const counts = this.benchCountCalls(60, () => { step(1 / hz); this.render(); });
+        out.push({
+          district: di + 1, res: w + 'x' + this.canvas.height, hz, quality: this.effectiveQuality(),
+          enemies: Enemies.list.length, projectiles: Projectiles.player.length + Projectiles.enemy.length,
+          particles: Particles.count, pickups: this.pickups.length,
+          update: [pct(upd, 0.5), pct(upd, 0.95)],
+          render: [pct(rnd, 0.5), pct(rnd, 0.95)],
+          frame: [pct(tot, 0.5), pct(tot, 0.95), pct(tot, 0.99)],
+          overBudget: +((tot.filter(v => v > 1000 / hz).length / frames) * 100).toFixed(1),
+          calls: counts.calls, stateSets: counts.sets,
+        });
+        this.benchText = 'BENCH ' + out.map(o => 'D' + o.district + ' ' + o.frame[0] + '/' + o.frame[1] + ' ms').join('   |   ');
       }
-      this.canvas.width = sc.w;
-      this.canvas.height = sc.h;
-      this.scale = sc.w / VIEW_W;
-      Input.mouse.x = VIEW_W * 0.7;
-      Input.mouse.y = VIEW_H * 0.35;
-      await wait(700);
-      this.fpsAcc = 0;
-      this.fpsFrames = 0;
-      await wait(3000);
-      out.push({ res: sc.w + 'x' + sc.h, st: this.state, enemies: Enemies.list.length, proj: Projectiles.player.length + Projectiles.enemy.length, fx: Particles.count, fps: this.fps });
-      this.benchText = 'BENCH ' + out.map(o => o.res + ' e' + o.enemies + ' = ' + o.fps + 'fps').join('   |   ');
+    } finally {
+      Math.random = real.random;
+      this.loop = real.loop;
+      AudioSys.play = real.play;
+      SaveSystem.save = real.save;
+      this.saveRunSnapshot = real.snapshot;
+      this.openLevelUp = real.levelUp;
+      this.openAnomaly = real.anomaly;
+      s.particles = quality;
+      this.applySettings();
+      this.resize();
     }
-    const hz = this.refreshHz;
-    const line = out.map(o => o.res + '|' + o.st + '|e' + o.enemies + '|p' + o.proj + '|fx' + o.fx + '|' + o.fps + 'fps').join('  ');
-    this.benchText = hz + 'Hz  ' + line;
-    console.log('[bench]', hz + 'Hz', out);
+    const line = out.map(o => 'D' + o.district + ' ' + o.res + ' q:' + o.quality + ' e' + o.enemies + ' p' + o.projectiles + ' fx' + o.particles + ' xp' + o.pickups +
+      ' | upd ' + o.update.join('/') + ' rnd ' + o.render.join('/') + ' frame ' + o.frame.join('/') + ' ms | over ' + o.overBudget + '% | calls ' + o.calls + ' sets ' + o.stateSets).join('\n');
+    this.benchText = 'BENCH @' + hz + ' Hz (cpu ms p50/p95/p99)   ' + out.map(o => 'D' + o.district + ' ' + o.frame.join('/') + ' · ' + o.calls + ' calls').join('   |   ');
+    window.benchResult = out;
+    console.log('[bench]\n' + line);
     try { fetch('/bench?hz=' + hz + '&r=' + encodeURIComponent(line) + '&ua=' + encodeURIComponent(navigator.userAgent)); } catch (e) { /* ignore */ }
+    return out;
+  },
+
+  // canvas calls and state changes per frame, counted by briefly wrapping the 2d context prototype
+  benchCountCalls(n, frame) {
+    const proto = CanvasRenderingContext2D.prototype;
+    const saved = [];
+    let calls = 0, sets = 0;
+    for (const k of Object.getOwnPropertyNames(proto)) {
+      const d = Object.getOwnPropertyDescriptor(proto, k);
+      if (!d.configurable || k === 'constructor') continue;
+      if (typeof d.value === 'function') {
+        const f = d.value;
+        saved.push([k, d]);
+        Object.defineProperty(proto, k, Object.assign({}, d, { value: function () { calls++; return f.apply(this, arguments); } }));
+      } else if (d.set) {
+        const set = d.set;
+        saved.push([k, d]);
+        Object.defineProperty(proto, k, Object.assign({}, d, { set: function (v) { sets++; set.call(this, v); } }));
+      }
+    }
+    try {
+      for (let i = 0; i < n; i++) frame();
+    } finally {
+      for (const [k, d] of saved) Object.defineProperty(proto, k, d);
+    }
+    return { calls: Math.round(calls / n), sets: Math.round(sets / n) };
   },
 
   // used by the benchmark so a card can be applied without the menu

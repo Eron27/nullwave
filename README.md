@@ -253,4 +253,4 @@ Open the game with `?debug` at the end of the address (for example `http://local
 | **K** | Destroy all regular enemies |
 | **G** | Toggle god mode |
 
-Add `&bench` (for example `http://localhost:8000/?debug&bench`) to run a stress test: five scenes from 1920x1080 up to 3440x1440 with up to 700 enemies, printing the measured frame rate on screen.
+Add `&bench` (for example `http://localhost:8000/?debug&bench`) to run a stress test. It plays the late, densest part of districts 1, 3 and 6 with a fixed random seed and fixed time steps, so two runs on the same machine are directly comparable, and prints CPU time per frame (median/p95/p99), the share of frames over the 120 Hz budget and the number of canvas calls per frame on screen and in the console (`window.benchResult`). GPU raster time is not included. Options: `&scenes=0,2,5` (district indices), `&w=1920` (canvas width), `&hz=120`, `&frames=480`, `&quality=low|medium|high`.
