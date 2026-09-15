@@ -1,6 +1,30 @@
 'use strict';
 // enemy roster, prerendered sprites, spawning and behaviours
 
+// particle emitters were tuned per 60 fps frame; they now run as rates so density does not follow the frame rate
+const ENEMY_FX_FPS = 60;
+// separation: regular bodies up to this radius share cells one interaction wide, larger ones query those cells
+const SEP_SMALL_R = 26;
+const SEP_CELL = SEP_SMALL_R * 2;
+const ELITE_FONT = '700 11px ' + FONT_MONO;
+// setLineDash copies its argument, so shared arrays avoid a fresh one per frame
+const ELITE_DASH = [10, 8];
+const NO_DASH = [];
+
+// emitters skip bodies outside the last drawn view, their particles would never be seen
+function fxInView(g, x, y) {
+  const v = g.view;
+  return x > v.x0 && x < v.x1 && y > v.y0 && y < v.y1;
+}
+
+// whole particles owed for this step at the given per-second rate; the remainder carries to the next step
+function fxTicks(e, rate, dt) {
+  e.fxAcc += rate * dt;
+  const n = Math.floor(e.fxAcc);
+  e.fxAcc -= n;
+  return n;
+}
+
 const ENEMY_DEFS = {
   crawler: { name: 'Crawler', hp: 12, speed: 165, r: 12, contact: 7, xp: 1, color: '#ff3b6b', kbRes: 0, shape: 'crawler' },
   swarm: { name: 'Swarm Bot', hp: 4, speed: 150, r: 8, contact: 4, xp: 1, xpChance: 0.6, color: '#ff8a3d', kbRes: 0, shape: 'swarm' },
@@ -107,7 +131,9 @@ const AI = {
       e.vx = Math.cos(e.chargeA) * 520;
       e.vy = Math.sin(e.chargeA) * 520;
       e.st -= dt;
-      if (Math.random() < 0.6) Particles.trail(e.x, e.y, '#ff5a36', 9, 0.25);
+      let n = fxTicks(e, 0.6 * ENEMY_FX_FPS, dt);
+      // several owed puffs at low frame rates spread back along this step instead of stacking on one spot
+      if (n > 0 && fxInView(g, e.x, e.y)) for (let k = 0; k < n; k++) Particles.trail(e.x - e.vx * dt * k / n, e.y - e.vy * dt * k / n, '#ff5a36', 9, 0.25);
       if (e.st <= 0 || d < e.r + p.r + 8) Enemies.detonate(e, g);
     }
   },
@@ -204,7 +230,11 @@ const AI = {
       e.vy *= 0.8;
       e.st -= dt;
       const c = e.corpse;
-      if (Math.random() < 0.7) Particles.add(c.x + U.rand(-10, 10), c.y + U.rand(-10, 10), (e.x - c.x) * 1.4, (e.y - c.y) * 1.4, 0.5, 5, '#5dff9a', 0, 0, 0);
+      // the motes fly from the corpse to the necro, so either end being visible is enough
+      let n = fxTicks(e, 0.7 * ENEMY_FX_FPS, dt);
+      if (n > 0 && (fxInView(g, c.x, c.y) || fxInView(g, e.x, e.y))) {
+        while (n-- > 0) Particles.add(c.x + U.rand(-10, 10), c.y + U.rand(-10, 10), (e.x - c.x) * 1.4, (e.y - c.y) * 1.4, 0.5, 5, '#5dff9a', 0, 0, 0);
+      }
       if (e.st <= 0) {
         Enemies.spawn(c.type, c.x, c.y, { revived: true, hpFrac: 0.6 });
         Particles.ring(c.x, c.y, 60, 6, '#5dff9a', 0.45, 3);
@@ -255,7 +285,8 @@ const AI = {
       e.vx = Math.cos(e.dashA) * 820;
       e.vy = Math.sin(e.dashA) * 820;
       e.st -= dt;
-      Particles.trail(e.x, e.y, e.def.color, e.r, 0.2);
+      let n = fxTicks(e, ENEMY_FX_FPS, dt);
+      if (n > 0 && fxInView(g, e.x, e.y)) for (let k = 0; k < n; k++) Particles.trail(e.x - e.vx * dt * k / n, e.y - e.vy * dt * k / n, e.def.color, e.r, 0.2);
       if (e.st <= 0) {
         e.state = 'move';
         e.cd = U.rand(2.2, 3);
@@ -455,7 +486,6 @@ const Enemies = {
   list: [],
   nextId: 0,
   sprites: {},
-  tmp: [],
 
   init() { this.buildSprites(); },
 
@@ -481,6 +511,8 @@ const Enemies = {
       strafe: Math.random() < 0.5 ? 1 : -1,
       burn: 0, burnDps: 0, burnTick: 0, freeze: 0, stun: 0, shock: 0, bladeT: 0, lastText: null,
       invuln: 0, vulnerable: 0, orbitA: 0, owner: null, life: 0, phased: false, haste: 0,
+      // emitter accumulator, starts half a particle in so a 60 fps step emits on its first frame
+      fxAcc: 0.5,
     };
     e.baseSpeed = e.speed;
     e.hp = e.maxHp * (o.hpFrac || 1);
@@ -536,10 +568,12 @@ const Enemies = {
     const p = g.player;
     const ets = g.enemyTimeScale;
     const list = this.list;
+    // per-call constants, not per enemy
+    const edt = dt * ets;
+    const kd = Math.exp(-7 * dt);
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       if (e.dead) continue;
-      const edt = dt * ets;
       e.t += edt;
       if (e.flash > 0) e.flash -= dt;
       if (e.invuln > 0) e.invuln -= dt;
@@ -565,7 +599,7 @@ const Enemies = {
       if (e.haste > 0) {
         e.haste -= dt;
         e.speed = e.baseSpeed * 1.45;
-        if (Math.random() < 0.15) Particles.add(e.x + U.rand(-8, 8), e.y + U.rand(-8, 8), 0, -40, 0.3, 4, '#7d5aff', 0, 0, 1);
+        if (Math.random() < 0.15 * ENEMY_FX_FPS * dt && fxInView(g, e.x, e.y)) Particles.add(e.x + U.rand(-8, 8), e.y + U.rand(-8, 8), 0, -40, 0.3, 4, '#7d5aff', 0, 0, 1);
       } else if (e.baseSpeed && e.speed !== e.baseSpeed) e.speed = e.baseSpeed;
 
       if (e.isBoss) e.boss.update(edt, g);
@@ -575,7 +609,6 @@ const Enemies = {
 
       e.x += e.vx * edt + e.kx * dt;
       e.y += e.vy * edt + e.ky * dt;
-      const kd = Math.exp(-7 * dt);
       e.kx *= kd;
       e.ky *= kd;
 
@@ -586,6 +619,10 @@ const Enemies = {
         e.y += ty * sgn * e.speed * 0.55 * edt;
       }
       if (g.arena && e.type !== 'pylon') g.clampToArena(e);
+      // shock sparks used to come from drawing; bosses draw themselves and never emitted them
+      if (e.shock > 0 && !e.isBoss && Math.random() < 0.25 * ENEMY_FX_FPS * dt && fxInView(g, e.x, e.y)) {
+        Particles.sparks(e.x, e.y, 1, '#b9a2ff', null, TAU, 200, 0.12, 1.5);
+      }
 
       if (e.contact > 0 && p && !p.dead && !stunned) {
         const rr = e.r + p.r * 0.75;
@@ -598,225 +635,406 @@ const Enemies = {
     list.length = w;
   },
 
+  // separation buffers, grown when the crowd outgrows them and reused every step
+  sepHead: new Int32Array(1024),
+  sepNext: new Int32Array(512),
+  sepCell: new Int32Array(512),
+  sepBig: [],
+
+  // pushes overlapping bodies apart. regular bodies go into a cell list built once per call; each scans its own
+  // chain after itself plus four forward neighbour cells, so every pair is tested once. bosses and bodies wider
+  // than SEP_SMALL_R look up the cells they can reach and test each other directly.
   separate(g) {
-    const list = this.list, tmp = this.tmp;
-    for (let i = 0; i < list.length; i++) {
+    const list = this.list, len = list.length;
+    if (this.sepNext.length < len) {
+      this.sepNext = new Int32Array(len * 2);
+      this.sepCell = new Int32Array(len * 2);
+    }
+    const next = this.sepNext, cellOf = this.sepCell, big = this.sepBig;
+    big.length = 0;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, smalls = 0;
+    for (let i = 0; i < len; i++) {
       const e = list[i];
-      if (e.dead || e.spawnT > 0 || e.isBoss || e.type === 'pylon') continue;
-      const near = g.grid.query(e.x, e.y, e.r * 2, tmp);
-      for (let k = 0; k < near.length; k++) {
-        const o = near[k];
-        if (o === e || o.dead || o.spawnT > 0 || o.type === 'pylon') continue;
-        if (!o.isBoss && o.id < e.id) continue;
-        const dx = o.x - e.x, dy = o.y - e.y;
-        const rr = e.r + o.r;
-        const d2 = dx * dx + dy * dy;
-        if (d2 >= rr * rr) continue;
-        if (d2 < 0.01) { e.x += U.rand(-1, 1); e.y += U.rand(-1, 1); continue; }
-        const d = Math.sqrt(d2);
-        const push = (rr - d) * 0.6;
-        const nx = dx / d, ny = dy / d;
-        if (o.isBoss) {
-          e.x -= nx * push * 1.6;
-          e.y -= ny * push * 1.6;
-        } else {
-          const we = o.r / rr, wo = e.r / rr;
-          e.x -= nx * push * we;
-          e.y -= ny * push * we;
-          o.x += nx * push * wo;
-          o.y += ny * push * wo;
+      cellOf[i] = -1;
+      if (e.dead || e.spawnT > 0 || e.type === 'pylon') continue;
+      if (e.isBoss || e.r > SEP_SMALL_R) { big.push(e); continue; }
+      cellOf[i] = 0;
+      smalls++;
+      if (e.x < minX) minX = e.x;
+      if (e.x > maxX) maxX = e.x;
+      if (e.y < minY) minY = e.y;
+      if (e.y > maxY) maxY = e.y;
+    }
+    if (smalls === 0 && big.length < 2) return;
+
+    let head = this.sepHead, cols = 0, rows = 0, stride = 0, inv = 0;
+    if (smalls > 0) {
+      // cells stay at least one interaction wide; a very spread crowd gets coarser cells instead of a huge table.
+      // an empty border column on both sides and an empty row below let the forward neighbours skip bounds checks
+      inv = 1 / Math.max(SEP_CELL, (maxX - minX) / 255, (maxY - minY) / 255);
+      cols = (((maxX - minX) * inv) | 0) + 1;
+      rows = (((maxY - minY) * inv) | 0) + 1;
+      stride = cols + 2;
+      const cells = stride * (rows + 1);
+      if (head.length < cells) head = this.sepHead = new Int32Array(Math.max(cells, head.length * 2));
+      head.fill(-1, 0, cells);
+      for (let i = 0; i < len; i++) {
+        if (cellOf[i] < 0) continue;
+        const e = list[i];
+        // | 0 floors the non-negative offsets and sends a stray NaN to the first cell instead of breaking a chain
+        const c = (((e.y - minY) * inv) | 0) * stride + (((e.x - minX) * inv) | 0) + 1;
+        cellOf[i] = c;
+        next[i] = head[c];
+        head[c] = i;
+      }
+      for (let i = 0; i < len; i++) {
+        const c = cellOf[i];
+        if (c < 0) continue;
+        const e = list[i];
+        for (let k = 0; k < 5; k++) {
+          // k 0: rest of the own chain, then right, below-left, below, below-right
+          let j = k === 0 ? next[i] : head[k === 1 ? c + 1 : c + stride + k - 3];
+          for (; j >= 0; j = next[j]) {
+            const o = list[j];
+            const dx = o.x - e.x, dy = o.y - e.y;
+            const rr = e.r + o.r;
+            const d2 = dx * dx + dy * dy;
+            if (d2 >= rr * rr) continue;
+            if (d2 < 0.01) {
+              // the old pass nudged the lower id of a coincident pair
+              const lo = e.id < o.id ? e : o;
+              lo.x += U.rand(-1, 1);
+              lo.y += U.rand(-1, 1);
+              continue;
+            }
+            const d = Math.sqrt(d2);
+            const push = (rr - d) * 0.6;
+            const nx = dx / d, ny = dy / d;
+            const we = o.r / rr, wo = e.r / rr;
+            e.x -= nx * push * we;
+            e.y -= ny * push * we;
+            o.x += nx * push * wo;
+            o.y += ny * push * wo;
+          }
         }
       }
+    }
+
+    for (let b = 0; b < big.length; b++) {
+      const B = big[b];
+      if (smalls > 0) {
+        const reach = B.r + SEP_SMALL_R;
+        const x0 = Math.max(0, Math.floor((B.x - reach - minX) * inv)), x1 = Math.min(cols - 1, Math.floor((B.x + reach - minX) * inv));
+        const y0 = Math.max(0, Math.floor((B.y - reach - minY) * inv)), y1 = Math.min(rows - 1, Math.floor((B.y + reach - minY) * inv));
+        for (let cy = y0; cy <= y1; cy++) {
+          for (let cx = x0; cx <= x1; cx++) {
+            for (let j = head[cy * stride + cx + 1]; j >= 0; j = next[j]) this.sepPair(list[j], B);
+          }
+        }
+      }
+      for (let b2 = b + 1; b2 < big.length; b2++) {
+        const o = big[b2];
+        if (!B.isBoss) this.sepPair(B, o);
+        else if (!o.isBoss) this.sepPair(o, B);
+      }
+    }
+  },
+
+  // one pair outside the cell list; e is never a boss, and a boss o pushes one-sided like before
+  sepPair(e, o) {
+    const dx = o.x - e.x, dy = o.y - e.y;
+    const rr = e.r + o.r;
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= rr * rr) return;
+    if (d2 < 0.01) {
+      const lo = o.isBoss || e.id < o.id ? e : o;
+      lo.x += U.rand(-1, 1);
+      lo.y += U.rand(-1, 1);
+      return;
+    }
+    const d = Math.sqrt(d2);
+    const push = (rr - d) * 0.6;
+    const nx = dx / d, ny = dy / d;
+    if (o.isBoss) {
+      e.x -= nx * push * 1.6;
+      e.y -= ny * push * 1.6;
+    } else {
+      const we = o.r / rr, wo = e.r / rr;
+      e.x -= nx * push * we;
+      e.y -= ny * push * we;
+      o.x += nx * push * wo;
+      o.y += ny * push * wo;
     }
   },
 
   // ---------- rendering ----------
 
+  // reused every frame, so drawing allocates nothing once warm
+  vis: [],
+  eliteLabels: {},
+  eliteLang: '',
+
+  // regular enemies draw in passes, so each canvas state is set once per pass instead of per enemy.
+  // layering, bottom to top: bosses, underlays (aim lines, channels, tethers, spawn beams, blink markers),
+  // all shadows, elite and revived auras, elite rings, all sprites, additive overlays, hp bars, elite labels
   draw(ctx, g, v) {
     const t = g.time;
-    for (const e of this.list) {
+    const list = this.list, vis = this.vis;
+    vis.length = 0;
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
       if (e.dead) continue;
       const m = e.r * 3 + 40;
       if (e.x + m < v.x0 || e.x - m > v.x1 || e.y + m < v.y0 || e.y - m > v.y1) {
         if (!(e.type === 'sniper' && e.state === 'aim')) continue;
       }
-      if (e.isBoss) { e.boss.draw(ctx, g); continue; }
-      this.drawOne(ctx, e, t, g);
+      // bosses draw first with the camera transform, so adds around them stay readable on top
+      if (e.isBoss) e.boss.draw(ctx, g);
+      else vis.push(e);
     }
-  },
+    const n = vis.length;
+    if (n === 0) return;
+    // tracked locally so a pass only touches the canvas when a value really changes
+    let lit = false, ga = 1;
 
-  drawOne(ctx, e, t, g) {
-    const d = e.def;
-    const spr = this.sprites[d.shape];
-    let scale = e.r / d.r;
-    let alpha = 1;
-
-    if (e.type === 'sniper' && e.state === 'aim') {
-      const k = 1 - e.st / 1.15;
-      const locked = e.st <= 0.3;
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = locked ? '#ffffff' : '#ff4df0';
-      ctx.globalAlpha = locked ? (Math.sin(t * 60) > 0 ? 0.9 : 0.4) : 0.15 + k * 0.4;
-      ctx.lineWidth = locked ? 2.5 : 1.5;
-      ctx.beginPath();
-      ctx.moveTo(e.x, e.y);
-      ctx.lineTo(e.x + Math.cos(e.aimA) * 1500, e.y + Math.sin(e.aimA) * 1500);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-    }
-    if (e.type === 'necro' && e.state === 'channel' && e.corpse) {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = '#5dff9a';
-      ctx.globalAlpha = 0.4 + 0.3 * Math.sin(t * 20);
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(e.x, e.y);
-      ctx.lineTo(e.corpse.x, e.corpse.y);
-      ctx.stroke();
-      ctx.globalAlpha = 0.6;
-      ctx.drawImage(Glow.get('#5dff9a'), e.corpse.x - 26, e.corpse.y - 26, 52, 52);
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-    }
-    if (e.type === 'teleporter' && e.state === 'blinkOut') {
-      alpha = Math.max(0.05, e.st / 0.6);
-      const k = 1 - e.st / 0.6;
-      ctx.strokeStyle = d.color;
-      ctx.globalAlpha = 0.5 + 0.4 * Math.sin(t * 30);
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(e.tx, e.ty, e.r * (2.4 - k * 1.4), 0, TAU);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(e.tx - 10, e.ty); ctx.lineTo(e.tx + 10, e.ty);
-      ctx.moveTo(e.tx, e.ty - 10); ctx.lineTo(e.tx, e.ty + 10);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    }
-    if (e.type === 'pylon' && e.owner && !e.owner.dead) {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = '#7dff5a';
-      ctx.globalAlpha = 0.35 + 0.2 * Math.sin(t * 15 + e.id);
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(e.x, e.y);
-      ctx.lineTo(e.owner.x, e.owner.y);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-    }
-
-    if (e.spawnT > 0) {
-      const k = 1 - e.spawnT / 0.45;
-      alpha = k;
-      scale *= 0.4 + 0.6 * k;
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = d.color;
-      ctx.globalAlpha = (1 - k) * 0.6;
-      ctx.fillRect(e.x - e.r * 0.4, e.y - 220 * (1 - k), e.r * 0.8, 220 * (1 - k));
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-    }
-    if (e.type === 'wraith' && e.phased) alpha = 0.3 + 0.12 * Math.sin(t * 30);
-
-    if (e.r >= 14) {
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.beginPath();
-      ctx.ellipse(e.x + 3, e.y + e.r * 0.85, e.r * 1.05, e.r * 0.4, 0, 0, TAU);
-      ctx.fill();
-    }
-
-    if (e.elite || e.revived) {
-      const col = e.elite ? '#ffc83d' : '#5dff9a';
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = e.elite ? 0.45 + 0.15 * Math.sin(t * 5) : 0.3;
-      ctx.drawImage(Glow.soft(col), e.x - e.r * 3, e.y - e.r * 3, e.r * 6, e.r * 6);
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-      if (e.elite) {
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 2;
-        ctx.setLineDash([10, 8]);
-        ctx.lineDashOffset = -t * 40;
+    for (let i = 0; i < n; i++) {
+      const e = vis[i], type = e.type;
+      if (type === 'sniper' && e.state === 'aim') {
+        if (!lit) { ctx.globalCompositeOperation = 'lighter'; lit = true; }
+        const k = 1 - e.st / 1.15;
+        const locked = e.st <= 0.3;
+        ctx.strokeStyle = locked ? '#ffffff' : '#ff4df0';
+        ga = locked ? (Math.sin(t * 60) > 0 ? 0.9 : 0.4) : 0.15 + k * 0.4;
+        ctx.globalAlpha = ga;
+        ctx.lineWidth = locked ? 2.5 : 1.5;
         ctx.beginPath();
-        ctx.arc(e.x, e.y, e.r + 10, 0, TAU);
+        ctx.moveTo(e.x, e.y);
+        ctx.lineTo(e.x + Math.cos(e.aimA) * 1500, e.y + Math.sin(e.aimA) * 1500);
         ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.lineDashOffset = 0;
+      } else if (type === 'necro' && e.state === 'channel' && e.corpse) {
+        if (!lit) { ctx.globalCompositeOperation = 'lighter'; lit = true; }
+        ctx.strokeStyle = '#5dff9a';
+        ctx.globalAlpha = 0.4 + 0.3 * Math.sin(t * 20);
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.lineTo(e.corpse.x, e.corpse.y);
+        ctx.stroke();
+        ctx.globalAlpha = ga = 0.6;
+        ctx.drawImage(Glow.get('#5dff9a'), e.corpse.x - 26, e.corpse.y - 26, 52, 52);
+      } else if (type === 'teleporter' && e.state === 'blinkOut') {
+        if (lit) { ctx.globalCompositeOperation = 'source-over'; lit = false; }
+        const k = 1 - e.st / 0.6;
+        ctx.strokeStyle = e.def.color;
+        ga = 0.5 + 0.4 * Math.sin(t * 30);
+        ctx.globalAlpha = ga;
+        ctx.lineWidth = 2;
+        // ring and cross never overlap (the ring is at least 14 wide), so one stroke matches the old two
+        ctx.beginPath();
+        ctx.arc(e.tx, e.ty, e.r * (2.4 - k * 1.4), 0, TAU);
+        ctx.moveTo(e.tx - 10, e.ty); ctx.lineTo(e.tx + 10, e.ty);
+        ctx.moveTo(e.tx, e.ty - 10); ctx.lineTo(e.tx, e.ty + 10);
+        ctx.stroke();
+      } else if (type === 'pylon' && e.owner && !e.owner.dead) {
+        if (!lit) { ctx.globalCompositeOperation = 'lighter'; lit = true; }
+        ctx.strokeStyle = '#7dff5a';
+        ga = 0.35 + 0.2 * Math.sin(t * 15 + e.id);
+        ctx.globalAlpha = ga;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.lineTo(e.owner.x, e.owner.y);
+        ctx.stroke();
+      }
+      if (e.spawnT > 0) {
+        if (!lit) { ctx.globalCompositeOperation = 'lighter'; lit = true; }
+        const k = 1 - e.spawnT / 0.45;
+        const a = (1 - k) * 0.6;
+        if (ga !== a) { ctx.globalAlpha = a; ga = a; }
+        ctx.fillStyle = e.def.color;
+        ctx.fillRect(e.x - e.r * 0.4, e.y - 220 * (1 - k), e.r * 0.8, 220 * (1 - k));
+      }
+    }
+    if (lit) { ctx.globalCompositeOperation = 'source-over'; lit = false; }
+    if (ga !== 1) { ctx.globalAlpha = 1; ga = 1; }
+
+    if (g.fx.shadows) {
+      // one path and one fill for every drop shadow; overlapping shadows merge instead of darkening further
+      let any = false;
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const e = vis[i], r = e.r;
+        if (r < 14) continue;
+        const cx = e.x + 3, cy = e.y + r * 0.85, rx = r * 1.05;
+        ctx.moveTo(cx + rx, cy);
+        ctx.ellipse(cx, cy, rx, r * 0.4, 0, 0, TAU);
+        any = true;
+      }
+      if (any) {
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.fill();
       }
     }
 
-    const size = spr.size * scale;
-    ctx.globalAlpha = alpha;
-    const img = e.flash > 0 ? spr.flash : spr.img;
-    const glitchX = e.type === 'wraith' && Math.random() < 0.15 ? U.rand(-6, 6) : 0;
-    ctx.save();
-    ctx.translate(e.x + glitchX, e.y);
-    ctx.rotate(e.angle);
-    ctx.drawImage(img, -size / 2, -size / 2, size, size);
-    ctx.restore();
-    ctx.globalAlpha = 1;
+    const eliteA = 0.45 + 0.15 * Math.sin(t * 5);
+    let elites = 0, auraElite = null, auraRevived = null;
+    for (let i = 0; i < n; i++) {
+      const e = vis[i];
+      if (!e.elite && !e.revived) continue;
+      if (!lit) { ctx.globalCompositeOperation = 'lighter'; lit = true; }
+      const r3 = e.r * 3;
+      if (e.elite) {
+        elites++;
+        if (!auraElite) auraElite = Glow.soft('#ffc83d');
+        if (ga !== eliteA) { ctx.globalAlpha = eliteA; ga = eliteA; }
+        ctx.drawImage(auraElite, e.x - r3, e.y - r3, e.r * 6, e.r * 6);
+      } else {
+        if (!auraRevived) auraRevived = Glow.soft('#5dff9a');
+        if (ga !== 0.3) { ctx.globalAlpha = 0.3; ga = 0.3; }
+        ctx.drawImage(auraRevived, e.x - r3, e.y - r3, e.r * 6, e.r * 6);
+      }
+    }
+    if (lit) { ctx.globalCompositeOperation = 'source-over'; lit = false; }
+    if (ga !== 1) { ctx.globalAlpha = 1; ga = 1; }
+    if (elites > 0) {
+      // every elite ring in one dashed path; the dash restarts per ring, as it did per stroke
+      ctx.strokeStyle = '#ffc83d';
+      ctx.lineWidth = 2;
+      ctx.setLineDash(ELITE_DASH);
+      ctx.lineDashOffset = -t * 40;
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const e = vis[i];
+        if (!e.elite) continue;
+        const R = e.r + 10;
+        ctx.moveTo(e.x + R, e.y);
+        ctx.arc(e.x, e.y, R, 0, TAU);
+      }
+      ctx.stroke();
+      ctx.setLineDash(NO_DASH);
+      ctx.lineDashOffset = 0;
+    }
 
-    if (e.type === 'shield') {
-      ctx.globalCompositeOperation = 'lighter';
+    // one setTransform per sprite composed from the camera matrix, instead of save/translate/rotate/restore
+    const cam = ctx.getTransform();
+    const ma = cam.a, mb = cam.b, mc = cam.c, md = cam.d, me = cam.e, mf = cam.f;
+    const sprites = this.sprites;
+    for (let i = 0; i < n; i++) {
+      const e = vis[i], d = e.def, spr = sprites[d.shape];
+      let s = e.r / d.r, alpha = 1, x = e.x;
+      if (e.type === 'teleporter' && e.state === 'blinkOut') alpha = Math.max(0.05, e.st / 0.6);
+      if (e.spawnT > 0) {
+        const k = 1 - e.spawnT / 0.45;
+        alpha = k;
+        s *= 0.4 + 0.6 * k;
+      }
+      if (e.type === 'wraith') {
+        if (e.phased) alpha = 0.3 + 0.12 * Math.sin(t * 30);
+        if (Math.random() < 0.15) x += U.rand(-6, 6);
+      }
+      if (ga !== alpha) { ctx.globalAlpha = alpha; ga = alpha; }
+      const cos = Math.cos(e.angle) * s, sin = Math.sin(e.angle) * s, y = e.y;
+      ctx.setTransform(ma * cos + mc * sin, mb * cos + md * sin, mc * cos - ma * sin, md * cos - mb * sin, ma * x + mc * y + me, mb * x + md * y + mf);
+      ctx.drawImage(e.flash > 0 ? spr.flash : spr.img, spr.off, spr.off, spr.size, spr.size);
+    }
+    ctx.setTransform(ma, mb, mc, md, me, mf);
+    if (ga !== 1) { ctx.globalAlpha = 1; ga = 1; }
+
+    // additive overlays. shield arcs gather into one path while the glows draw (drawImage leaves the path alone)
+    const bomberA = Math.sin(t * 40) > 0 ? 0.9 : 0.3;
+    let shields = 0, glowDrone = null, glowBomber = null, glowHunter = null, glowFreeze = null, glowBurn = null;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const e = vis[i], type = e.type, r = e.r;
+      if (type === 'shield') {
+        const R = r + 10, a0 = e.angle - 1;
+        ctx.moveTo(e.x + Math.cos(a0) * R, e.y + Math.sin(a0) * R);
+        ctx.arc(e.x, e.y, R, a0, e.angle + 1);
+        shields++;
+      } else if (type === 'drone' && e.cd < 0.3) {
+        if (!lit) { ctx.globalCompositeOperation = 'lighter'; lit = true; }
+        if (!glowDrone) glowDrone = Glow.get('#ff2a55');
+        if (ga !== 1) { ctx.globalAlpha = 1; ga = 1; }
+        ctx.drawImage(glowDrone, e.x + Math.cos(e.angle) * r - 9, e.y + Math.sin(e.angle) * r - 9, 18, 18);
+      } else if (type === 'bomber' && e.state !== 'move') {
+        if (!lit) { ctx.globalCompositeOperation = 'lighter'; lit = true; }
+        if (!glowBomber) glowBomber = Glow.get('#ff2a2a');
+        if (ga !== bomberA) { ctx.globalAlpha = bomberA; ga = bomberA; }
+        ctx.drawImage(glowBomber, e.x - r * 2.2, e.y - r * 2.2, r * 4.4, r * 4.4);
+      } else if (type === 'hunter' && e.state === 'windup') {
+        if (!lit) { ctx.globalCompositeOperation = 'lighter'; lit = true; }
+        if (!glowHunter) glowHunter = Glow.get('#ffe23d');
+        if (ga !== 0.8) { ctx.globalAlpha = 0.8; ga = 0.8; }
+        ctx.drawImage(glowHunter, e.x - r * 2.5, e.y - r * 2.5, r * 5, r * 5);
+      }
+      if (e.freeze > 0) {
+        if (!lit) { ctx.globalCompositeOperation = 'lighter'; lit = true; }
+        if (!glowFreeze) glowFreeze = Glow.get('#9fe8ff');
+        if (ga !== 0.7) { ctx.globalAlpha = 0.7; ga = 0.7; }
+        ctx.drawImage(glowFreeze, e.x - r * 1.6, e.y - r * 1.6, r * 3.2, r * 3.2);
+      }
+      if (e.burn > 0) {
+        if (!lit) { ctx.globalCompositeOperation = 'lighter'; lit = true; }
+        if (!glowBurn) glowBurn = Glow.get('#ff7a1a');
+        const a = 0.35 + 0.2 * Math.sin(t * 20 + e.id);
+        if (ga !== a) { ctx.globalAlpha = a; ga = a; }
+        ctx.drawImage(glowBurn, e.x - r * 1.3, e.y - r * 1.5, r * 2.6, r * 2.6);
+      }
+    }
+    if (shields > 0) {
+      if (!lit) { ctx.globalCompositeOperation = 'lighter'; lit = true; }
       ctx.strokeStyle = '#7ad7ff';
       ctx.globalAlpha = 0.3;
       ctx.lineWidth = 12;
-      ctx.beginPath();
-      ctx.arc(e.x, e.y, e.r + 10, e.angle - 1, e.angle + 1);
       ctx.stroke();
-      ctx.globalAlpha = 0.95;
+      ctx.globalAlpha = ga = 0.95;
       ctx.lineWidth = 3.5;
       ctx.stroke();
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-    } else if (e.type === 'drone' && e.cd < 0.3) {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.drawImage(Glow.get('#ff2a55'), e.x + Math.cos(e.angle) * e.r - 9, e.y + Math.sin(e.angle) * e.r - 9, 18, 18);
-      ctx.globalCompositeOperation = 'source-over';
-    } else if (e.type === 'bomber' && e.state !== 'move') {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = Math.sin(t * 40) > 0 ? 0.9 : 0.3;
-      ctx.drawImage(Glow.get('#ff2a2a'), e.x - e.r * 2.2, e.y - e.r * 2.2, e.r * 4.4, e.r * 4.4);
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-    } else if (e.type === 'hunter' && e.state === 'windup') {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.8;
-      ctx.drawImage(Glow.get('#ffe23d'), e.x - e.r * 2.5, e.y - e.r * 2.5, e.r * 5, e.r * 5);
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
+    }
+    if (lit) ctx.globalCompositeOperation = 'source-over';
+    if (ga !== 1) ctx.globalAlpha = 1;
+
+    // hp bars: all backgrounds first, then the fills, switching colour only when it changes
+    let bars = 0;
+    for (let i = 0; i < n; i++) {
+      const e = vis[i];
+      if (!hasHpBar(e)) continue;
+      if (bars++ === 0) ctx.fillStyle = 'rgba(0,0,0,0.7)';
+      const w = Math.max(30, e.r * 2.4);
+      ctx.fillRect(e.x - w / 2 - 1, e.y - e.r - 17, w + 2, 6);
+    }
+    if (bars > 0) {
+      let fill = '';
+      for (let i = 0; i < n; i++) {
+        const e = vis[i];
+        if (!hasHpBar(e)) continue;
+        const w = Math.max(30, e.r * 2.4);
+        const col = e.elite ? '#ffc83d' : e.def.color;
+        if (col !== fill) { ctx.fillStyle = col; fill = col; }
+        ctx.fillRect(e.x - w / 2, e.y - e.r - 16, w * U.clamp(e.hp / e.maxHp, 0, 1), 4);
+      }
     }
 
-    if (e.freeze > 0 || e.burn > 0 || e.shock > 0) {
-      ctx.globalCompositeOperation = 'lighter';
-      if (e.freeze > 0) {
-        ctx.globalAlpha = 0.7;
-        ctx.drawImage(Glow.get('#9fe8ff'), e.x - e.r * 1.6, e.y - e.r * 1.6, e.r * 3.2, e.r * 3.2);
+    if (elites > 0) {
+      // labels only change with the language, so they are built once per type instead of every frame
+      if (this.eliteLang !== Lang.code) {
+        this.eliteLang = Lang.code;
+        this.eliteLabels = {};
       }
-      if (e.burn > 0) {
-        ctx.globalAlpha = 0.35 + 0.2 * Math.sin(t * 20 + e.id);
-        ctx.drawImage(Glow.get('#ff7a1a'), e.x - e.r * 1.3, e.y - e.r * 1.5, e.r * 2.6, e.r * 2.6);
-      }
-      if (e.shock > 0 && Math.random() < 0.25) Particles.sparks(e.x, e.y, 1, '#b9a2ff', null, TAU, 200, 0.12, 1.5);
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-    }
-
-    if ((e.elite || e.maxHp >= 120 || e.type === 'pylon' || e.type === 'clone') && e.hp < e.maxHp) {
-      const w = Math.max(30, e.r * 2.4), h = 4;
-      const bx = e.x - w / 2, by = e.y - e.r - 16;
-      ctx.fillStyle = 'rgba(0,0,0,0.7)';
-      ctx.fillRect(bx - 1, by - 1, w + 2, h + 2);
-      ctx.fillStyle = e.elite ? '#ffc83d' : d.color;
-      ctx.fillRect(bx, by, w * U.clamp(e.hp / e.maxHp, 0, 1), h);
-    }
-    if (e.elite) {
-      ctx.font = '700 11px ' + FONT_MONO;
+      const labels = this.eliteLabels;
+      ctx.font = ELITE_FONT;
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffc83d';
-      ctx.fillText(Lang.t('msg.elitePrefix', { name: d.name.replace(/^Elite[- ]/i, '').toUpperCase() }), e.x, e.y - e.r - 24);
+      for (let i = 0; i < n; i++) {
+        const e = vis[i];
+        if (!e.elite) continue;
+        let label = labels[e.type];
+        if (label === undefined) {
+          label = Lang.t('msg.elitePrefix', { name: e.def.name.replace(/^Elite[- ]/i, '').toUpperCase() });
+          labels[e.type] = label;
+        }
+        ctx.fillText(label, e.x, e.y - e.r - 24);
+      }
     }
   },
 
@@ -839,10 +1057,16 @@ const Enemies = {
       const d = ENEMY_DEFS[key];
       const a = make(d.shape, d.r, d.color, false);
       const b = make(d.shape, d.r, d.color, true);
-      this.sprites[d.shape] = { img: a.c, flash: b.c, size: a.size };
+      // off is the centred draw offset, so the sprite pass does not halve the size per enemy
+      this.sprites[d.shape] = { img: a.c, flash: b.c, size: a.size, off: -a.size / 2 };
     }
   },
 };
+
+// elites and big bodies show a health bar once damaged
+function hasHpBar(e) {
+  return (e.elite || e.maxHp >= 120 || e.type === 'pylon' || e.type === 'clone') && e.hp < e.maxHp;
+}
 
 function shapeStyle(g, color, flash) {
   g.fillStyle = flash ? '#ffffff' : U.mix(color, '#000000', 0.82);
