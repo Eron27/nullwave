@@ -60,7 +60,7 @@ const SaveSystem = {
         playTime: 0,
         evolutions: 0,
       },
-      bosses: { warden: 0, swarmmind: 0, null: 0 },
+      bosses: { warden: 0, swarmmind: 0, conductor: 0, halo: 0, null: 0 },
       achievements: {},
       seenHowTo: false,
       // where AUTO settled last session, so the next one starts there instead of searching again

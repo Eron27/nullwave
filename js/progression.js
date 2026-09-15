@@ -75,7 +75,7 @@ const META_UPGRADES = [
   { id: 'magnet', name: 'Magnet Array', icon: 'magnet', per: '+20% pickup radius', max: 3, costs: [25, 60, 110] },
   { id: 'regen', name: 'Self-Repair Loop', icon: 'regen', per: '+0.25 HP regeneration per second', max: 3, costs: [60, 120, 200] },
   { id: 'armor', name: 'Ablative Plating', icon: 'armor', per: '+1 armor (flat damage reduction)', max: 2, costs: [90, 200] },
-  { id: 'dash', name: 'Dash Capacitor', icon: 'dash', per: '-8% dash cooldown', max: 3, costs: [40, 90, 150] },
+  { id: 'dash', name: 'Dash Firmware', icon: 'dash', per: '-8% dash cooldown', max: 3, costs: [40, 90, 150] },
   { id: 'xp', name: 'Learning Matrix', icon: 'xp', per: '+8% experience gained', max: 3, costs: [45, 100, 170] },
   { id: 'shards', name: 'Data Siphon', icon: 'shards', per: '+15% Data Shards earned', max: 4, costs: [50, 100, 160, 240] },
   { id: 'luck', name: 'Fortune Protocol', icon: 'luck', per: 'Better odds for rare upgrades', max: 3, costs: [70, 140, 220] },

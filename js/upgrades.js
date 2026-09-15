@@ -62,13 +62,13 @@ const UPGRADE_DEFS = {
   infiniteloop: { name: 'Infinite Loop', rarity: 'legendary', cat: 'Legendary', icon: 'loop', max: 1, desc: 'Ability cooldown halved. Using your ability resets your dash and grants 1.2s of invulnerability.' },
 };
 
-// endless upgrades so the level-up screen stays useful once everything is maxed
+// endless continuation of a common line once it is at full rank; the name follows the base card
 const OVERDRIVE_DEFS = {
-  odPower: { name: 'Overdrive: Power Core', rarity: 'rare', cat: 'Overdrive', icon: 'dmg', max: 999, repeatable: true, overdrive: true, desc: '+8% damage. Can be taken as often as you like.' },
-  odCycler: { name: 'Overdrive: Cycler', rarity: 'rare', cat: 'Overdrive', icon: 'atk', max: 999, repeatable: true, overdrive: true, desc: '+6% attack speed. Can be taken as often as you like.' },
-  odPlating: { name: 'Overdrive: Plating', rarity: 'rare', cat: 'Overdrive', icon: 'hp', max: 999, repeatable: true, overdrive: true, desc: '+15 max HP and repair 15 HP.', onPick: (p) => p.heal(15) },
-  odServo: { name: 'Overdrive: Servos', rarity: 'rare', cat: 'Overdrive', icon: 'speed', max: 999, repeatable: true, overdrive: true, desc: '+4% movement speed.' },
-  odLens: { name: 'Overdrive: Targeting', rarity: 'rare', cat: 'Overdrive', icon: 'crit', max: 999, repeatable: true, overdrive: true, desc: '+3% critical chance and +10% critical damage.' },
+  odPower: { base: 'power', name: 'Power Cells – Overdrive', rarity: 'rare', cat: 'Overdrive', icon: 'dmg', max: 999, repeatable: true, overdrive: true, desc: '+8% damage. Can be taken as often as you like.' },
+  odCycler: { base: 'cycler', name: 'Rapid Cycler – Overdrive', rarity: 'rare', cat: 'Overdrive', icon: 'atk', max: 999, repeatable: true, overdrive: true, desc: '+6% attack speed. Can be taken as often as you like.' },
+  odPlating: { base: 'plating', name: 'Reinforced Plating – Overdrive', rarity: 'rare', cat: 'Overdrive', icon: 'hp', max: 999, repeatable: true, overdrive: true, desc: '+15 max HP and repair 15 HP.', onPick: (p) => p.heal(15) },
+  odServo: { base: 'servo', name: 'Servo Boost – Overdrive', rarity: 'rare', cat: 'Overdrive', icon: 'speed', max: 999, repeatable: true, overdrive: true, desc: '+4% movement speed.' },
+  odLens: { base: 'lens', name: 'Targeting Lens – Overdrive', rarity: 'rare', cat: 'Overdrive', icon: 'crit', max: 999, repeatable: true, overdrive: true, desc: '+3% critical chance and +10% critical damage.' },
 };
 Object.assign(UPGRADE_DEFS, OVERDRIVE_DEFS);
 
@@ -142,10 +142,15 @@ const Upgrades = {
       if (d.req && !d.req(p)) continue;
       cands.push({ type: 'passive', id, rarity: d.rarity, w: d.mastery ? 12 : rw[d.rarity] / 5 });
     }
-    // once the normal pool runs dry the overdrive upgrades carry the level-ups
+    // overdrive only continues a line that is already at full rank, and once the normal pool runs dry it carries
+    // the level-ups. caches promise rare or better, and overdrive is weaker than the card it continues, so none there
     const normalCount = cands.length;
-    for (const id in OVERDRIVE_DEFS) {
-      cands.push({ type: 'passive', id, rarity: 'rare', w: normalCount <= 6 ? 60 : 5 });
+    if (!floor) {
+      for (const id in OVERDRIVE_DEFS) {
+        const base = OVERDRIVE_DEFS[id].base;
+        if (p.has(base) < UPGRADE_DEFS[base].max) continue;
+        cands.push({ type: 'passive', id, rarity: 'rare', w: normalCount <= 6 ? 60 : 5 });
+      }
     }
 
     let pool = cands.filter(c => order.indexOf(c.rarity) >= minR);
@@ -171,23 +176,35 @@ const Upgrades = {
         const desc = typeof d.desc === 'function' ? d.desc(p) : d.desc;
         let tag = '';
         if (d.mastery) tag = Lang.t('card.mastery');
-        else if (d.overdrive) tag = Lang.t('card.rankOpen', { n: stacks + 1 });
+        // overdrive keeps counting from the full rank of the line it continues
+        else if (d.overdrive) tag = Lang.t('card.rankOpen', { n: UPGRADE_DEFS[d.base].max + stacks + 1 });
         else if (d.repeatable) tag = Lang.t('card.repeatable');
         else if (d.max === 1) tag = Lang.t('card.unique');
         else tag = Lang.t('card.rank', { a: stacks + 1, b: d.max });
-        return { title: d.name, cat: d.cat, icon: d.icon, desc, tag, badge: stacks || d.repeatable ? '' : Lang.t('card.new') };
+        return {
+          title: d.name, cat: d.cat, icon: d.icon, desc, tag,
+          badge: stacks || d.repeatable || d.mastery ? '' : Lang.t('card.new'),
+          rarityName: d.overdrive ? Lang.t('card.overdriveRarity') : '',
+        };
       }
       case 'weapon': {
         const wd = WEAPON_DEFS[card.id];
         const kind = Lang.t(wd.kind === 'auto' ? 'card.automatic' : 'card.aimed');
-        return { title: wd.name, cat: Lang.t('card.newWeaponCat'), icon: 'w:' + card.id, desc: wd.desc, tag: kind + (wd.heavy ? Lang.t('card.heavy') : ''), badge: Lang.t('card.newWeaponBadge') };
+        // weapon cards carry the weapon's own colour instead of a rarity that changes from card to card
+        return {
+          title: wd.name, cat: Lang.t('card.newWeaponCat'), icon: 'w:' + card.id, desc: wd.desc, tag: kind + (wd.heavy ? Lang.t('card.heavy') : ''),
+          badge: Lang.t('card.newWeaponBadge'), rarityName: Lang.t('card.weaponRarity'), rarityColor: wd.color,
+        };
       }
       case 'weaponLevel': {
         const wd = WEAPON_DEFS[card.id];
         const w = p.getWeapon(card.id);
         let desc = wd.levels[w.level - 1].text;
         if (w.level + 1 === w.maxLevel) desc += Lang.t('card.evolvesWith', { req: UPGRADE_DEFS[wd.evo.req].name });
-        return { title: wd.name, cat: Lang.t('card.weaponUpgrade'), icon: 'w:' + card.id, desc, tag: Lang.t('card.levelStep', { a: w.level, b: w.level + 1 }), badge: w.level + 1 === w.maxLevel ? Lang.t('card.maxLevel') : '' };
+        return {
+          title: wd.name, cat: Lang.t('card.weaponUpgrade'), icon: 'w:' + card.id, desc, tag: Lang.t('card.levelStep', { a: w.level, b: w.level + 1 }),
+          badge: w.level + 1 === w.maxLevel ? Lang.t('card.maxLevel') : '', rarityName: Lang.t('card.weaponRarity'), rarityColor: wd.color,
+        };
       }
       case 'evolve': {
         const wd = WEAPON_DEFS[card.id];

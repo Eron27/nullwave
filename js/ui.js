@@ -874,9 +874,9 @@ const UI = {
       let iconColor = r.color;
       if (card.type === 'weapon' || card.type === 'weaponLevel' || card.type === 'evolve') iconColor = WEAPON_DEFS[card.id].color;
       if (card.type === 'anomaly') iconColor = ANOMALY_DEFS[card.id].color;
-      html += '<div class="card r-' + card.rarity + (card.type === 'evolve' ? ' evolve' : '') + '" data-action="pick-card" data-index="' + i + '" style="--i:' + i + ';--rc:' + r.color + '">' +
+      html += '<div class="card r-' + card.rarity + (card.type === 'evolve' ? ' evolve' : '') + '" data-action="pick-card" data-index="' + i + '" style="--i:' + i + ';--rc:' + (info.rarityColor || r.color) + '">' +
         '<div class="card-shine"></div>' +
-        '<div class="card-top"><span class="rarity">' + r.name + '</span>' + (info.badge ? '<span class="badge">' + info.badge + '</span>' : '') + '</div>' +
+        '<div class="card-top"><span class="rarity">' + (info.rarityName || r.name) + '</span>' + (info.badge ? '<span class="badge">' + info.badge + '</span>' : '') + '</div>' +
         '<div class="card-icon"><img src="' + Icons.url(info.icon, iconColor, 96) + '" alt=""></div>' +
         '<div class="card-cat">' + info.cat + '</div>' +
         '<div class="card-title">' + info.title + '</div>' +
@@ -950,7 +950,7 @@ const UI = {
       [Lang.t('res.time'), U.formatTime(run.time), run.time, 'time'],
       [Lang.t('res.kills'), run.kills, run.kills, 'num'],
       [Lang.t('res.damage'), U.formatNum(run.damage), run.damage, 'big'],
-      [Lang.t('res.bosses'), run.bossesKilled.length + ' / 3', null, ''],
+      [Lang.t('res.bosses'), run.bossesKilled.length + ' / ' + Object.keys(BOSS_DEFS).length, null, ''],
       [Lang.t('res.highestHit'), U.formatNum(run.highestHit), run.highestHit, 'big'],
       [Lang.t('res.levels'), run.levelsGained, run.levelsGained, 'num'],
       [Lang.t('res.shards'), '◆ ' + result.total, result.total, 'shard'],

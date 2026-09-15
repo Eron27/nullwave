@@ -4,7 +4,7 @@ A dark cyberpunk 2D top-down action roguelite that runs entirely in your browser
 
 **Deutsche Anleitung:** [README.de.md](README.de.md)
 
-You are **UNIT-07**, the last surviving combat android in a city consumed by a digital corruption called *The Abyss*. Fight through four districts, collect experience, choose upgrades, build absurdly powerful weapon combinations, defeat three bosses and try to restore the signal. Every run, won or lost, earns **Data Shards** for permanent progression.
+You are **UNIT-07**, the last surviving combat android in a city consumed by a digital corruption called *The Abyss*. Fight through six districts, collect experience, choose upgrades, build absurdly powerful weapon combinations, defeat five bosses and try to restore the signal. Every run, won or lost, earns **Data Shards** for permanent progression.
 
 A successful run takes roughly **28–32 minutes**.
 
@@ -118,7 +118,7 @@ Completing one pays Data Shards, experience, health and, on the harder jobs, a S
 - **4 playable characters**: UNIT-07, KIRA (defeat The Warden), TITAN (defeat The Swarm Mind) and VESPER (defeat HALO)
 - **6 active abilities**: EMP Burst, Blink Strike, Fortress Protocol, Nanite Surge, Time Dilation, Orbital Strike
 - **17 permanent upgrades**, weapon and ability unlocks bought with Data Shards
-- **21 achievements** and a statistics screen
+- **19 achievements** and a statistics screen
 - **English and German interface**, picked from your browser language and switchable in Settings
 - **16:9, 21:9 (ultrawide) or fill-the-window** aspect ratio, an FPS limit, and nine graphics sliders including brightness, glow and render resolution
 - **8 contract types** that drop into every district as optional timed side jobs
@@ -227,7 +227,7 @@ nullwave/
 │   ├── contracts.js    optional timed side contracts during a run
 │   ├── anomalies.js    per-district risk/reward modifiers
 │   ├── enemies.js      enemy types, behaviours and sprites
-│   ├── bosses.js       The Warden, The Swarm Mind and NULL
+│   ├── bosses.js       The Warden, The Swarm Mind, The Conductor, HALO and NULL
 │   ├── ui.js           menus, level-up cards and the in-game HUD
 │   └── game.js         main loop, run flow, spawning, combat, rendering
 ├── assets/

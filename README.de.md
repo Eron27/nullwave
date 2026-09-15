@@ -120,7 +120,7 @@ Ein erfüllter Auftrag bringt Datensplitter, Erfahrung, Leben und bei den schwer
 - **8 Auftragstypen**, die als freiwillige Nebenaufgaben auf Zeit in jeden Bezirk fallen
 - **8 Signalanomalien** — eine erzwungene Risiko-Entscheidung zu Beginn jedes Bezirks ab dem zweiten
 - **Sieben Stufen für die Effektqualität** von Minimal bis Hoch, dazu AUTO: Das Spiel beobachtet, ob Bilder zu spät kommen, regelt Effekte und Renderauflösung auf langsamen Rechnern in kleinen Schritten herunter und geht wieder hoch, sobald Luft ist
-- **21 Achievements** und eine Statistikseite
+- **19 Achievements** und eine Statistikseite
 - **Deutsch und Englisch**, automatisch nach Browsersprache, umschaltbar in den Einstellungen
 - **16:9, 21:9 (Ultrawide) oder Fenster füllen**, dazu FPS-Limit und neun Grafikregler inklusive Helligkeit, Leuchten und Renderauflösung
 - Prozedurale Soundeffekte und **adaptive Musik**: achttaktige Akkordfolgen, eine Melodielinie und ein Arrangement, das beim Erkunden ausdünnt und im Gefecht aufmacht
@@ -226,7 +226,7 @@ nullwave/
 │   ├── contracts.js    freiwillige Aufträge auf Zeit während eines Runs
 │   ├── anomalies.js    Risiko-Modifikatoren pro Bezirk
 │   ├── enemies.js      Gegnertypen, Verhalten und Sprites
-│   ├── bosses.js       Der Wächter, Der Schwarmgeist und NULL
+│   ├── bosses.js       Der Wächter, Der Schwarmgeist, Der Schaffner, HALO und NULL
 │   ├── ui.js           Menüs, Upgrade-Karten und HUD
 │   └── game.js         Hauptschleife, Spielablauf, Kampf, Darstellung
 ├── assets/

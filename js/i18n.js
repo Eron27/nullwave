@@ -309,6 +309,10 @@ const STRINGS_EN = {
   'card.evolutionBadge': 'EVOLUTION',
   'card.rankOpen': 'Rank {n}',
   'card.mastery': 'MASTERY',
+  'card.masterySuffix': 'Mastery',
+  'card.overdriveSuffix': 'Overdrive',
+  'card.overdriveRarity': 'OVERDRIVE',
+  'card.weaponRarity': 'WEAPON',
 };
 
 const Lang = {
@@ -376,6 +380,9 @@ const Lang = {
         }
       }
     }
+    // overdrive and mastery cards carry the name of the line they continue, in the current language
+    for (const id in OVERDRIVE_DEFS) UPGRADE_DEFS[id].name = UPGRADE_DEFS[OVERDRIVE_DEFS[id].base].name + ' – ' + this.t('card.overdriveSuffix');
+    for (const id in MASTERY_DEFS) UPGRADE_DEFS[id].name = UPGRADE_DEFS[MASTERY_DEFS[id].base].name + ' – ' + this.t('card.masterySuffix');
   },
 
   read(def, f) {
@@ -800,6 +807,10 @@ const STRINGS_DE = {
   'card.rank': 'Rang {a} / {b}',
   'card.rankOpen': 'Rang {n}',
   'card.mastery': 'MEISTERSCHAFT',
+  'card.masterySuffix': 'Meisterschaft',
+  'card.overdriveSuffix': 'Overdrive',
+  'card.overdriveRarity': 'OVERDRIVE',
+  'card.weaponRarity': 'WAFFE',
   'card.new': 'NEU',
   'card.automatic': 'Automatisch',
   'card.aimed': 'Gezielt',
@@ -945,7 +956,7 @@ const DATA_DE = {
     magnet: { name: 'Magnet-Array', per: '+20 % Aufsammelradius' },
     regen: { name: 'Selbstreparaturschleife', per: '+0,25 HP Regeneration pro Sekunde' },
     armor: { name: 'Ablativpanzerung', per: '+1 Panzerung (pauschale Schadensreduktion)' },
-    dash: { name: 'Dash-Kondensator', per: '-8 % Dash-Abklingzeit' },
+    dash: { name: 'Dash-Firmware', per: '-8 % Dash-Abklingzeit' },
     xp: { name: 'Lernmatrix', per: '+8 % Erfahrung' },
     shards: { name: 'Datenabsauger', per: '+15 % Datensplitter' },
     luck: { name: 'Glücksprotokoll', per: 'Bessere Chancen auf seltene Upgrades' },
