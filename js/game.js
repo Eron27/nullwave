@@ -2069,6 +2069,11 @@ const Game = {
     if (vig > 0 && this.fx.vignette) {
       ctx.globalAlpha = Math.min(1, vig);
       ctx.drawImage(World.vignette, 0, 0, VIEW_W, VIEW_H);
+      // above 100 % the darkening is layered a second time with the excess, so the slider keeps working up to 200 %
+      if (vig > 1) {
+        ctx.globalAlpha = Math.min(1, vig - 1);
+        ctx.drawImage(World.vignette, 0, 0, VIEW_W, VIEW_H);
+      }
       ctx.globalAlpha = 1;
     }
     if (Anomalies.mod(this, 'blackout')) {

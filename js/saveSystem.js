@@ -76,6 +76,11 @@ const SaveSystem = {
     s.qualityTier = tier === undefined ? 6 : tier;
   },
 
+  // a fixed render resolution is saved as a number while the default is the text 'auto', which merge would throw away
+  keepResolution(raw, s) {
+    if (raw && typeof raw === 'object' && typeof raw.resolution === 'number') s.resolution = raw.resolution;
+  },
+
   // moves a save written under the previous game name across, once
   migrateLegacy() {
     for (const [oldKey, newKey] of LEGACY_KEYS) {
@@ -111,6 +116,7 @@ const SaveSystem = {
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('invalid root');
       this.data = this.merge(def, parsed);
       this.migrateQuality(parsed.settings, this.data.settings);
+      this.keepResolution(parsed.settings, this.data.settings);
       this.sanitize();
     } catch (e) {
       console.warn('[save] corrupted save data, starting fresh', e);
@@ -257,6 +263,7 @@ const SaveSystem = {
     // same path a normal load takes, so a tampered code cannot inject junk
     this.data = this.merge(this.defaults(), payload.save);
     this.migrateQuality(payload.save.settings, this.data.settings);
+    this.keepResolution(payload.save.settings, this.data.settings);
     this.sanitize();
     this.save();
     if (payload.run && payload.run.version === 1 && payload.run.run && payload.run.player) this.saveRun(payload.run);

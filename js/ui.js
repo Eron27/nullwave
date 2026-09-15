@@ -399,6 +399,8 @@ const UI = {
       case 'set-res': {
         const v = el.dataset.value;
         this.setSetting('resolution', v === 'auto' ? 'auto' : Number(v));
+        AudioSys.play('uiClick');
+        this.build_settings();
         break;
       }
       case 'set-quality-mode':
