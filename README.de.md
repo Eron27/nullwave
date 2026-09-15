@@ -53,10 +53,10 @@ Keine Installation, kein Konto, keine Internetverbindung nötig. Grafik, Sound u
 ## Ablauf eines Runs
 
 1. **Bezirk 01 – Verlassene Neonstraßen** → Boss: **DER WÄCHTER**
-2. **Bezirk 02 – Industriefabrik** → Boss: **DER SCHWARMGEIST**
-3. **Bezirk 03 – Geflutete Unterebene** → Boss: **DER SCHAFFNER**
-4. **Bezirk 04 – Korrumpiertes Rechenzentrum** → Firewall-Durchbruch gegen Elite-Hüter
-5. **Bezirk 05 – Turm-Uplink** → Boss: **HALO**
+2. **Bezirk 02 – Fabrikhallen** → Boss: **DER SCHWARMGEIST**
+3. **Bezirk 03 – Überfluteter Untergrund** → Boss: **DER SCHAFFNER**
+4. **Bezirk 04 – Verseuchtes Rechenzentrum** → Firewall-Durchbruch gegen 4 Elite-Hüter
+5. **Bezirk 05 – Sendeturm** → Boss: **HALO**
 6. **Bezirk 06 – Der Abgrund** → Endboss: **NULL** (drei Phasen)
 
 - Zerstörte Gegner hinterlassen Datenwürfel (Erfahrung). Beim Stufenaufstieg wählst du eines von drei Upgrades.
@@ -84,7 +84,7 @@ Jeder Bezirk ab dem zweiten beginnt mit einer **Signalanomalie**: drei Karten, e
 | **Gejagt** | Ein Elite-Jäger verfolgt dich den ganzen Bezirk | +10 % Angriffstempo, +5 % Kritchance |
 | **Ausgezehrt** | Maximales Leben um 20 % reduziert | +2,5 Lebensregeneration pro Sekunde |
 
-Nimm die, die dein Build wegsteckt: Ein Panzer lacht über Brüchiger Rahmen, ein schnelles Ausweich-Build merkt Übertaktet kaum.
+Nimm die, die dein Build wegsteckt: Ein zäher Build lacht über Brüchiger Rahmen, ein schnelles Ausweich-Build merkt Übertaktet kaum.
 
 ---
 
