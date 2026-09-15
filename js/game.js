@@ -1474,7 +1474,7 @@ const Game = {
     const dxp = DISTRICTS[run.district].xp;
     if (e.xp > 0 && (!e.def.xpChance || Math.random() < e.def.xpChance)) this.dropXp(e.x, e.y, e.xp * dxp);
     if (Math.random() < 0.012 + 0.006 * pl.has('scavenger')) this.spawnPickup('battery', e.x, e.y);
-    if (Math.random() < 0.0025) this.spawnPickup('magnet', e.x, e.y);
+    if (Math.random() < 0.004) this.spawnPickup('magnet', e.x, e.y);
     if (e.elite) {
       this.spawnPickup('chest', e.x, e.y, 1, 150);
       this.spawnPickup('shard', e.x + 24, e.y, 5 + run.district * 3, 150);
@@ -1875,14 +1875,16 @@ const Game = {
     if (this.pickups.length > 380 && Math.abs(this.time - this.xpCompactT) > 0.5) this.compactXp();
   },
 
-  // merges resting gems that share a 220 px cell, in place and at most twice a second
+  // merges resting gems that share a 220 px cell, in place and at most twice a second. only gems outside the view merge, so no
+  // gem ever vanishes in front of the player; when the visible ones alone still flood the list, the surplus flies to the player
   compactXp() {
     this.xpCompactT = this.time;
-    const buckets = this.xpBuckets, list = this.pickups;
+    const buckets = this.xpBuckets, list = this.pickups, v = this.view;
+    const x0 = v.x0 - 40, x1 = v.x1 + 40, y0 = v.y0 - 40, y1 = v.y1 + 40;
     let w = 0;
     for (let i = 0; i < list.length; i++) {
       const k = list[i];
-      if (k.type === 'xp' && !k.magnet) {
+      if (k.type === 'xp' && !k.magnet && (k.x < x0 || k.x > x1 || k.y < y0 || k.y > y1)) {
         const key = Math.floor(k.x / 220) * 10000 + Math.floor(k.y / 220);
         const b = buckets.get(key);
         if (b) { b.value += k.value; continue; }
@@ -1892,6 +1894,11 @@ const Game = {
     }
     list.length = w;
     buckets.clear();
+    let surplus = w - 380;
+    for (let i = 0; i < w && surplus > 0; i++) {
+      const k = list[i];
+      if (k.type === 'xp' && !k.magnet) { k.magnet = true; surplus--; }
+    }
   },
 
   addXp(v) {
