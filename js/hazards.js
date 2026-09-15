@@ -1,6 +1,9 @@
 'use strict';
 // telegraphed attacks: blast circles, shockwaves, beams, slashes and corruption zones
 
+// cosmetic emitters are tuned per 60 fps frame; rates scale with dt so every refresh rate looks the same
+const HAZARD_FX_FPS = 60;
+
 const Hazards = {
   list: [],
 
@@ -97,6 +100,10 @@ const Hazards = {
             const x1 = h.x + Math.cos(h.angle) * h.offset, y1 = h.y + Math.sin(h.angle) * h.offset;
             const x2 = h.x + Math.cos(h.angle) * h.len, y2 = h.y + Math.sin(h.angle) * h.len;
             if (U.pointSegDist2(p.x, p.y, x1, y1, x2, y2) < Math.pow(h.width * 0.5 + p.r * 0.5, 2)) p.takeDamage(h.dmg, h);
+          }
+          // tip sparks spawn here, not in drawHigh, so they follow sim time instead of drawn frames
+          if (active && Math.random() < 0.5 * HAZARD_FX_FPS * dt) {
+            Particles.sparks(h.x + Math.cos(h.angle) * h.len, h.y + Math.sin(h.angle) * h.len, 1, h.color, null, TAU, 300, 0.25, 2);
           }
           if (h.t >= h.warm + h.dur) remove = true;
           break;
@@ -290,7 +297,6 @@ const Hazards = {
           ctx.lineWidth = h.width * 0.35;
           ctx.stroke();
           ctx.globalCompositeOperation = 'source-over';
-          if (Math.random() < 0.5) Particles.sparks(x2, y2, 1, h.color, null, TAU, 300, 0.25, 2);
         }
         ctx.globalAlpha = 1;
       }

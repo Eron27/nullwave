@@ -596,6 +596,10 @@ input[type='range'][min='0'][max='200'] {
 .set-row.fps-row { grid-template-columns: 210px 1fr 96px; }
 .fps-row input[type='range'] { grid-column: span 2; }
 
+/* quality: mode buttons, then the tier slider with room for "bis SEHR NIEDRIG" */
+.set-row.quality-row { grid-template-columns: 210px 1fr 136px; }
+.quality-row input[type='range'] { grid-column: span 2; }
+
 /* tick at the display rate, --tick is set from js; while it is missing the gradient is invalid and no tick shows */
 #fpsSlider {
   background-image: linear-gradient(to right, transparent calc(9px + (100% - 18px) * var(--tick) - 1px), rgba(255, 255, 255, 0.4) calc(9px + (100% - 18px) * var(--tick) - 1px), rgba(255, 255, 255, 0.4) calc(9px + (100% - 18px) * var(--tick) + 1px), transparent calc(9px + (100% - 18px) * var(--tick) + 1px));
@@ -1065,3 +1069,6 @@ input[type='range']::-moz-range-thumb {
 }
 
 .seg.wrap { flex-wrap: wrap; }
+
+/* low effect tiers skip the blur, the game canvas behind it would have to be blurred again every frame */
+body.no-blur .screen.overlay { backdrop-filter: none; }

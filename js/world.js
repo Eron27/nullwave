@@ -173,6 +173,9 @@ function hash01(seed, i) {
   return x - Math.floor(x);
 }
 
+// cosmetic emitters are tuned per 60 fps frame; rates scale with dt so every refresh rate looks the same
+const WORLD_FX_FPS = 60;
+
 const World = {
   d: DISTRICTS[0],
   index: 0,
@@ -191,6 +194,7 @@ const World = {
   drops: [],
   weatherKind: 'rain',
   flashA: 0,
+  rainFx: 0,
   vignette: null,
   menuLayers: [],
 
@@ -718,15 +722,21 @@ const World = {
     this.t += dt;
     this.updateWeather(dt);
     const v = g.view;
-    if (this.weatherKind === 'rain' && Math.random() < 0.9 * Particles.quality) {
-      const p = Particles.add(U.rand(v.x0, v.x1), U.rand(v.y0, v.y1), 0, 0, 0.35, 1, '#6f8fff', 2, 10, 0, 0.3);
-      if (p) p.w = 1.2;
+    if (this.weatherKind === 'rain') {
+      // splash rings: 0.9 per 60 fps frame, carried as a rate since it can pass one per step at low fps
+      this.rainFx += 0.9 * Particles.quality * WORLD_FX_FPS * dt;
+      while (this.rainFx >= 1) {
+        this.rainFx -= 1;
+        const p = Particles.add(U.rand(v.x0, v.x1), U.rand(v.y0, v.y1), 0, 0, 0.35, 1, '#6f8fff', 2, 10, 0, 0.3);
+        if (p) p.w = 1.2;
+      }
     }
     for (const vt of this.vents) {
       if (vt.x < v.x0 || vt.x > v.x1 || vt.y < v.y0 || vt.y > v.y1) continue;
       vt.t -= dt;
       if (vt.t <= 0) {
-        vt.t = U.rand(0.08, 0.2);
+        // carry the remainder so puffs ignore frame rate; half a 60 fps frame stands in for the old rounding up
+        vt.t += U.rand(0.08, 0.2) + 0.5 / WORLD_FX_FPS;
         Particles.add(vt.x + U.rand(-10, 10), vt.y, U.rand(-15, 15), U.rand(-60, -25), U.rand(0.8, 1.4), U.rand(14, 22), '#5a4a42', 4, 44, 0.5, 0.45);
       }
     }

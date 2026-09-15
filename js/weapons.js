@@ -160,6 +160,9 @@ class Weapon {
   }
 }
 
+// cosmetic emitters are tuned per 60 fps frame; rates scale with dt so every refresh rate looks the same
+const WEAPON_FX_FPS = 60;
+
 const Weapons = {
   tmp: [],
   tmp2: [],
@@ -174,7 +177,7 @@ const Weapons = {
   },
 
   // cooldown driver that carries remainder time so fast weapons keep their true rate
-  tick(w, dt, p, firing, fireFn) {
+  tick(w, dt, g, p, firing, shoot) {
     w.t -= dt;
     if (firing) {
       let guard = 0;
@@ -182,7 +185,7 @@ const Weapons = {
         const cd = w.s.cd / p.attackSpeedMult();
         w.cdNow = cd;
         w.t += cd;
-        if (fireFn() === false) { w.t = Math.min(w.t, 0.12); break; }
+        if (shoot(w, g, p) === false) { w.t = Math.min(w.t, 0.12); break; }
       }
     } else if (w.t < 0) {
       w.t = 0;
@@ -206,108 +209,23 @@ const Weapons = {
           Weapons.pistolShot(w, g, p);
         }
       }
-      Weapons.tick(w, dt, p, firing, () => {
-        if (w.evolved) { w.burst = 2; w.burstT = 0.075; }
-        Weapons.pistolShot(w, g, p);
-      });
+      Weapons.tick(w, dt, g, p, firing, Weapons.shoot.pistol);
     },
 
     rifle(w, dt, g, p, firing) {
-      Weapons.tick(w, dt, p, firing, () => {
-        const s = w.s, st = p.stats;
-        const count = s.count + st.projCount;
-        const dmg = s.dmg * p.weaponDamageMult(w);
-        const streams = w.evolved ? 2 : 1;
-        const sp = s.speed * st.projSpeed;
-        for (const base of Weapons.angles(p)) {
-          for (let k = 0; k < streams; k++) {
-            const off = streams > 1 ? (k === 0 ? -9 : 9) : 0;
-            const ox = Math.cos(base + Math.PI / 2) * off, oy = Math.sin(base + Math.PI / 2) * off;
-            for (let i = 0; i < count; i++) {
-              const a = base + (i - (count - 1) / 2) * s.spread + U.rand(-s.jitter, s.jitter);
-              Projectiles.firePlayer({
-                x: p.x + Math.cos(a) * (p.r + 10) + ox, y: p.y + Math.sin(a) * (p.r + 10) + oy,
-                vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
-                r: s.size * st.size, dmg, pierce: s.pierce + st.pierce, bounce: st.bounce + (w.evolved ? 2 : 0),
-                life: s.life * st.range, color: w.evolved ? '#b8ff9a' : w.def.color, weapon: w, kb: s.kb * st.knockback, len: 1.6,
-              });
-            }
-          }
-          Weapons.muzzle(p, w.def.color, 4, base);
-        }
-        AudioSys.play('rifle');
-      });
+      Weapons.tick(w, dt, g, p, firing, Weapons.shoot.rifle);
     },
 
     shotgun(w, dt, g, p, firing) {
-      Weapons.tick(w, dt, p, firing, () => {
-        const s = w.s, st = p.stats;
-        const count = s.count + st.projCount * 2;
-        const dmg = s.dmg * p.weaponDamageMult(w);
-        for (const base of Weapons.angles(p)) {
-          for (let i = 0; i < count; i++) {
-            const a = base + (count > 1 ? (i / (count - 1) - 0.5) * s.spread : 0) + U.rand(-0.04, 0.04);
-            const sp = s.speed * U.rand(0.85, 1.15) * st.projSpeed;
-            Projectiles.firePlayer({
-              x: p.x + Math.cos(a) * (p.r + 10), y: p.y + Math.sin(a) * (p.r + 10),
-              vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, drag: s.drag,
-              r: s.size * st.size, dmg, pierce: s.pierce + st.pierce, bounce: st.bounce,
-              life: s.life * st.range * U.rand(0.9, 1.1), color: w.def.color, weapon: w, kb: s.kb * st.knockback, len: 0.8,
-              explode: w.evolved ? 44 * st.area : 0, explodeDmg: dmg * 0.5,
-            });
-          }
-          Weapons.muzzle(p, w.def.color, 10, base);
-        }
-        p.vx -= Math.cos(p.aim) * 60;
-        p.vy -= Math.sin(p.aim) * 60;
-        g.shake(0.1);
-        AudioSys.play('shotgun');
-      });
+      Weapons.tick(w, dt, g, p, firing, Weapons.shoot.shotgun);
     },
 
     railgun(w, dt, g, p, firing) {
-      Weapons.tick(w, dt, p, firing, () => {
-        const s = w.s, st = p.stats;
-        const dmg = s.dmg * p.weaponDamageMult(w);
-        for (const a of Weapons.angles(p)) {
-          const cx = Math.cos(a), cy = Math.sin(a);
-          const x1 = p.x + cx * (p.r + 6), y1 = p.y + cy * (p.r + 6);
-          const len = s.range * st.range;
-          const x2 = x1 + cx * len, y2 = y1 + cy * len;
-          const width = s.width * st.size;
-          const hits = g.enemiesOnSegment(x1, y1, x2, y2, width / 2);
-          for (const e of hits) {
-            g.damageEnemy(e, dmg, { source: 'railgun', weapon: w, kb: s.kb * st.knockback, dirX: cx, dirY: cy, pierceShield: true, critMult: w.evolved ? 3 : 0, color: w.def.color });
-          }
-          g.addBeamFx(x1, y1, x2, y2, width, w.evolved ? '#ffd88a' : w.def.color);
-          if (w.evolved) {
-            for (let d = 120, k = 0; d < len; d += 150, k++) {
-              g.queueExplosion(x1 + cx * d, y1 + cy * d, 75 * st.area, dmg * 0.35, { color: '#ffd88a', source: 'railgun', small: true }, k * 0.02);
-            }
-          }
-          Weapons.muzzle(p, w.def.color, 14, a);
-        }
-        p.vx -= Math.cos(p.aim) * 150;
-        p.vy -= Math.sin(p.aim) * 150;
-        g.shake(0.22);
-        AudioSys.play('rail');
-      });
+      Weapons.tick(w, dt, g, p, firing, Weapons.shoot.railgun);
     },
 
     arc(w, dt, g, p, firing) {
-      Weapons.tick(w, dt, p, firing, () => {
-        const s = w.s, st = p.stats;
-        const dmg = s.dmg * p.weaponDamageMult(w);
-        let any = false;
-        for (const base of Weapons.angles(p)) {
-          const first = Weapons.arcTarget(g, p, base, s.range * st.range);
-          if (!first) continue;
-          any = true;
-          Weapons.chain(g, w, p.x + Math.cos(base) * p.r, p.y + Math.sin(base) * p.r, first, s.chains + st.projCount, dmg, s.jump * st.area, w.evolved);
-        }
-        if (!any) return false;
-        AudioSys.play('zap');
-      });
+      Weapons.tick(w, dt, g, p, firing, Weapons.shoot.arc);
     },
 
     blades(w, dt, g, p) {
@@ -384,26 +302,126 @@ const Weapons = {
     },
 
     blackhole(w, dt, g, p, firing) {
-      Weapons.tick(w, dt, p, firing, () => {
-        const s = w.s, st = p.stats;
-        const grav = p.has('gravity');
-        const dmgM = p.weaponDamageMult(w);
-        const dist = U.clamp(U.dist(p.x, p.y, g.mouseWorld.x, g.mouseWorld.y), 140, s.range * st.range);
-        for (const base of Weapons.angles(p)) {
-          for (let i = 0; i < s.count; i++) {
-            const a = base + (i - (s.count - 1) / 2) * 0.55;
-            Weapons.spawnWell(g, w, p.x + Math.cos(a) * 20, p.y + Math.sin(a) * 20, p.x + Math.cos(a) * dist, p.y + Math.sin(a) * dist, {
-              r: s.radius * st.area * (1 + 0.3 * grav),
-              dur: s.dur,
-              dmg: s.dmg * dmgM * (1 + 0.25 * grav),
-              burst: s.burst * dmgM * (1 + 0.6 * grav),
-              pull: s.pull * (1 + 0.4 * grav),
-              evolved: w.evolved,
+      Weapons.tick(w, dt, g, p, firing, Weapons.shoot.blackhole);
+    },
+  },
+
+  // one volley per cooldown; plain functions so tick needs no closure per weapon per frame
+  shoot: {
+    pistol(w, g, p) {
+      if (w.evolved) { w.burst = 2; w.burstT = 0.075; }
+      Weapons.pistolShot(w, g, p);
+    },
+
+    rifle(w, g, p) {
+      const s = w.s, st = p.stats;
+      const count = s.count + st.projCount;
+      const dmg = s.dmg * p.weaponDamageMult(w);
+      const streams = w.evolved ? 2 : 1;
+      const sp = s.speed * st.projSpeed;
+      for (const base of Weapons.angles(p)) {
+        for (let k = 0; k < streams; k++) {
+          const off = streams > 1 ? (k === 0 ? -9 : 9) : 0;
+          const ox = Math.cos(base + Math.PI / 2) * off, oy = Math.sin(base + Math.PI / 2) * off;
+          for (let i = 0; i < count; i++) {
+            const a = base + (i - (count - 1) / 2) * s.spread + U.rand(-s.jitter, s.jitter);
+            Projectiles.firePlayer({
+              x: p.x + Math.cos(a) * (p.r + 10) + ox, y: p.y + Math.sin(a) * (p.r + 10) + oy,
+              vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+              r: s.size * st.size, dmg, pierce: s.pierce + st.pierce, bounce: st.bounce + (w.evolved ? 2 : 0),
+              life: s.life * st.range, color: w.evolved ? '#b8ff9a' : w.def.color, weapon: w, kb: s.kb * st.knockback, len: 1.6,
             });
           }
         }
-        AudioSys.play('blackhole');
-      });
+        Weapons.muzzle(p, w.def.color, 4, base);
+      }
+      AudioSys.play('rifle');
+    },
+
+    shotgun(w, g, p) {
+      const s = w.s, st = p.stats;
+      const count = s.count + st.projCount * 2;
+      const dmg = s.dmg * p.weaponDamageMult(w);
+      for (const base of Weapons.angles(p)) {
+        for (let i = 0; i < count; i++) {
+          const a = base + (count > 1 ? (i / (count - 1) - 0.5) * s.spread : 0) + U.rand(-0.04, 0.04);
+          const sp = s.speed * U.rand(0.85, 1.15) * st.projSpeed;
+          Projectiles.firePlayer({
+            x: p.x + Math.cos(a) * (p.r + 10), y: p.y + Math.sin(a) * (p.r + 10),
+            vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, drag: s.drag,
+            r: s.size * st.size, dmg, pierce: s.pierce + st.pierce, bounce: st.bounce,
+            life: s.life * st.range * U.rand(0.9, 1.1), color: w.def.color, weapon: w, kb: s.kb * st.knockback, len: 0.8,
+            explode: w.evolved ? 44 * st.area : 0, explodeDmg: dmg * 0.5,
+          });
+        }
+        Weapons.muzzle(p, w.def.color, 10, base);
+      }
+      p.vx -= Math.cos(p.aim) * 60;
+      p.vy -= Math.sin(p.aim) * 60;
+      g.shake(0.1);
+      AudioSys.play('shotgun');
+    },
+
+    railgun(w, g, p) {
+      const s = w.s, st = p.stats;
+      const dmg = s.dmg * p.weaponDamageMult(w);
+      for (const a of Weapons.angles(p)) {
+        const cx = Math.cos(a), cy = Math.sin(a);
+        const x1 = p.x + cx * (p.r + 6), y1 = p.y + cy * (p.r + 6);
+        const len = s.range * st.range;
+        const x2 = x1 + cx * len, y2 = y1 + cy * len;
+        const width = s.width * st.size;
+        const hits = g.enemiesOnSegment(x1, y1, x2, y2, width / 2);
+        for (const e of hits) {
+          g.damageEnemy(e, dmg, { source: 'railgun', weapon: w, kb: s.kb * st.knockback, dirX: cx, dirY: cy, pierceShield: true, critMult: w.evolved ? 3 : 0, color: w.def.color });
+        }
+        g.addBeamFx(x1, y1, x2, y2, width, w.evolved ? '#ffd88a' : w.def.color);
+        if (w.evolved) {
+          for (let d = 120, k = 0; d < len; d += 150, k++) {
+            g.queueExplosion(x1 + cx * d, y1 + cy * d, 75 * st.area, dmg * 0.35, { color: '#ffd88a', source: 'railgun', small: true }, k * 0.02);
+          }
+        }
+        Weapons.muzzle(p, w.def.color, 14, a);
+      }
+      p.vx -= Math.cos(p.aim) * 150;
+      p.vy -= Math.sin(p.aim) * 150;
+      g.shake(0.22);
+      AudioSys.play('rail');
+    },
+
+    arc(w, g, p) {
+      const s = w.s, st = p.stats;
+      const dmg = s.dmg * p.weaponDamageMult(w);
+      let any = false;
+      for (const base of Weapons.angles(p)) {
+        const first = Weapons.arcTarget(g, p, base, s.range * st.range);
+        if (!first) continue;
+        any = true;
+        Weapons.chain(g, w, p.x + Math.cos(base) * p.r, p.y + Math.sin(base) * p.r, first, s.chains + st.projCount, dmg, s.jump * st.area, w.evolved);
+      }
+      if (!any) return false;
+      AudioSys.play('zap');
+    },
+
+    blackhole(w, g, p) {
+      const s = w.s, st = p.stats;
+      const grav = p.has('gravity');
+      const dmgM = p.weaponDamageMult(w);
+      const dist = U.clamp(U.dist(p.x, p.y, g.mouseWorld.x, g.mouseWorld.y), 140, s.range * st.range);
+      for (const base of Weapons.angles(p)) {
+        for (let i = 0; i < s.count; i++) {
+          const a = base + (i - (s.count - 1) / 2) * 0.55;
+          Weapons.spawnWell(g, w, p.x + Math.cos(a) * 20, p.y + Math.sin(a) * 20, p.x + Math.cos(a) * dist, p.y + Math.sin(a) * dist, {
+            r: s.radius * st.area * (1 + 0.3 * grav),
+            dur: s.dur,
+            dmg: s.dmg * dmgM * (1 + 0.25 * grav),
+            burst: s.burst * dmgM * (1 + 0.6 * grav),
+            pull: s.pull * (1 + 0.4 * grav),
+            evolved: w.evolved,
+          });
+        }
+      }
+      AudioSys.play('blackhole');
     },
   },
 
@@ -468,7 +486,7 @@ const Weapons = {
 
   spawnWell(g, w, x, y, tx, ty, o) {
     g.wells.push({
-      x, y, tx, ty, phase: 'fly', t: 0, rot: 0, tick: 0, w,
+      x, y, tx, ty, phase: 'fly', t: 0, rot: 0, tick: 0, fx: 0.5, w,
       r: o.r * (o.evolved ? 1 : 1), dur: o.dur, dmg: o.dmg, burst: o.burst, pull: o.pull, evolved: !!o.evolved,
     });
   },
@@ -487,7 +505,12 @@ const Weapons = {
         } else {
           h.x += ((h.tx - h.x) / d) * step;
           h.y += ((h.ty - h.y) / d) * step;
-          Particles.trail(h.x, h.y, '#b84dff', 10, 0.25);
+          // one trail blob per 60 fps frame, carried as a rate so faster displays do not double it
+          h.fx += WEAPON_FX_FPS * dt;
+          while (h.fx >= 1) {
+            h.fx -= 1;
+            Particles.trail(h.x, h.y, '#b84dff', 10, 0.25);
+          }
         }
         continue;
       }
@@ -509,8 +532,10 @@ const Weapons = {
         e.y += (dy / d) * move;
         if (doTick && d < h.r) g.damageEnemy(e, h.dmg, { source: 'blackhole', weapon: h.w, kb: 0, color: '#b84dff', inWell: h.evolved, quiet: true });
       }
-      const n = Particles.quality > 0.5 ? 2 : 1;
-      for (let k = 0; k < n; k++) {
+      // swirl motes: two per 60 fps frame (one on low quality), spawned per sim second
+      h.fx += (Particles.quality > 0.5 ? 2 : 1) * WEAPON_FX_FPS * dt;
+      while (h.fx >= 1) {
+        h.fx -= 1;
         const a = Math.random() * TAU, rr = R * U.rand(0.6, 1);
         const px = h.x + Math.cos(a) * rr, py = h.y + Math.sin(a) * rr;
         const tang = a + Math.PI / 2;

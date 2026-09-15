@@ -29,6 +29,8 @@ const SaveSystem = {
         damageNumbers: true,
         autoFire: false,
         particles: 'auto',
+        qualityMode: 'auto',
+        qualityTier: 6,
         showFps: false,
         scanlines: 1,
         brightness: 1,
@@ -61,7 +63,17 @@ const SaveSystem = {
       bosses: { warden: 0, swarmmind: 0, null: 0 },
       achievements: {},
       seenHowTo: false,
+      // where AUTO settled last session, so the next one starts there instead of searching again
+      perf: { t: -1, r: -1, hz: 0 },
     };
+  },
+
+  // saves from before the seven effect tiers only know auto, low, medium and high
+  migrateQuality(raw, s) {
+    if (!raw || typeof raw !== 'object' || raw.qualityMode !== undefined) return;
+    const tier = { low: 2, medium: 4, high: 6 }[raw.particles];
+    s.qualityMode = tier === undefined ? 'auto' : 'fixed';
+    s.qualityTier = tier === undefined ? 6 : tier;
   },
 
   // moves a save written under the previous game name across, once
@@ -98,6 +110,7 @@ const SaveSystem = {
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('invalid root');
       this.data = this.merge(def, parsed);
+      this.migrateQuality(parsed.settings, this.data.settings);
       this.sanitize();
     } catch (e) {
       console.warn('[save] corrupted save data, starting fresh', e);
@@ -139,6 +152,12 @@ const SaveSystem = {
     s.sfx = num(s.sfx, 0, 1, 0.8);
     s.shake = num(s.shake, 0, 2, 1);
     if (!['auto', 'low', 'medium', 'high'].includes(s.particles)) s.particles = 'auto';
+    if (!['auto', 'fixed'].includes(s.qualityMode)) s.qualityMode = 'auto';
+    s.qualityTier = Math.round(num(s.qualityTier, 0, 6, 6));
+    const pf = d.perf;
+    pf.t = Math.round(num(pf.t, -1, 6, -1));
+    pf.r = Math.round(num(pf.r, -1, 6, -1));
+    pf.hz = num(pf.hz, 0, 1000, 0);
     // 0 is unlimited, anything else is a cap in whole frames the slider can reach
     s.fpsLimit = s.fpsLimit === 0 ? 0 : Math.round(num(s.fpsLimit, 30, 360, 0));
     if (!['16:9', '21:9', 'auto'].includes(s.aspect)) s.aspect = '16:9';
@@ -237,6 +256,7 @@ const SaveSystem = {
     if (!payload || (payload.app !== 'nullwave' && payload.app !== 'neonAbyss') || !payload.save) return { ok: false, reason: 'format' };
     // same path a normal load takes, so a tampered code cannot inject junk
     this.data = this.merge(this.defaults(), payload.save);
+    this.migrateQuality(payload.save.settings, this.data.settings);
     this.sanitize();
     this.save();
     if (payload.run && payload.run.version === 1 && payload.run.run && payload.run.player) this.saveRun(payload.run);

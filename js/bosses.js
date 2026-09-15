@@ -1,6 +1,9 @@
 'use strict';
 // the bosses: warden, swarm mind, conductor, halo and null
 
+// cosmetic emitters are tuned per 60 fps frame; rates scale with dt so every refresh rate looks the same
+const BOSS_FX_FPS = 60;
+
 const BOSS_DEFS = {
   warden: { id: 'warden', name: 'THE WARDEN', title: 'Security Protocol Omega', hp: 20000, fightTime: 20, r: 64, color: '#ff5a36', contact: 20, music: 'boss' },
   swarmmind: { id: 'swarmmind', name: 'THE SWARM MIND', title: 'Corrupted Hive Intelligence', hp: 50000, fightTime: 16, r: 56, color: '#7dff5a', contact: 20, music: 'boss' },
@@ -219,13 +222,18 @@ class Warden extends BossBase {
         line.y2 = e.y + Math.sin(a) * 1500;
       }
       t = 0;
-      let wall = false;
+      let wall = false, fx = 0.5;
       while (t < 1.5) {
         const dt = yield;
         t += dt;
         e.vx = Math.cos(a) * 960;
         e.vy = Math.sin(a) * 960;
-        Particles.sparks(e.x - Math.cos(a) * e.r, e.y - Math.sin(a) * e.r, 2, '#ffb627', a + Math.PI, 0.6, 300, 0.3, 3);
+        // one spark pair per 60 fps frame, carried as a rate
+        fx += BOSS_FX_FPS * dt;
+        while (fx >= 1) {
+          fx -= 1;
+          Particles.sparks(e.x - Math.cos(a) * e.r, e.y - Math.sin(a) * e.r, 2, '#ffb627', a + Math.PI, 0.6, 300, 0.3, 3);
+        }
         if (g.arena && U.dist(e.x, e.y, g.arena.x, g.arena.y) > g.arena.r - e.r - 6) { wall = true; break; }
       }
       e.vx = 0;
@@ -245,10 +253,20 @@ class Warden extends BossBase {
         s += dt;
         e.vx = 0;
         e.vy = 0;
-        if (wall && Math.random() < 0.4) Particles.sparks(e.x + U.rand(-e.r, e.r), e.y + U.rand(-e.r, e.r), 2, '#ffe23d', null, TAU, 220, 0.3, 2);
+        if (wall && Math.random() < 0.4 * BOSS_FX_FPS * dt) Particles.sparks(e.x + U.rand(-e.r, e.r), e.y + U.rand(-e.r, e.r), 2, '#ffe23d', null, TAU, 220, 0.3, 2);
       }
     }
     yield 0.2;
+  }
+
+  octPath(ctx, rad) {
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU + Math.PI / 8;
+      if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    }
+    ctx.closePath();
   }
 
   draw(ctx, g) {
@@ -266,23 +284,17 @@ class Warden extends BossBase {
     ctx.globalAlpha = k;
     const moving = Math.abs(e.vx) + Math.abs(e.vy) > 10;
     ctx.lineWidth = 3;
-    for (const [lx, ly] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const step = moving ? Math.sin(t * 7 + lx * 2 + ly) * 5 : 0;
-      ctx.fillStyle = '#140a08';
-      ctx.strokeStyle = '#8a2e1a';
-      ctx.fillRect(lx * r * 0.88 - 15, ly * r * 0.88 - 15 + step, 30, 30);
-      ctx.strokeRect(lx * r * 0.88 - 15, ly * r * 0.88 - 15 + step, 30, 30);
-    }
-    const oct = (rad) => {
-      ctx.beginPath();
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * TAU + Math.PI / 8;
-        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    // counted loops and a path method instead of literal arrays and a closure, so drawing allocates nothing
+    for (let ly = -1; ly <= 1; ly += 2) {
+      for (let lx = -1; lx <= 1; lx += 2) {
+        const step = moving ? Math.sin(t * 7 + lx * 2 + ly) * 5 : 0;
+        ctx.fillStyle = '#140a08';
+        ctx.strokeStyle = '#8a2e1a';
+        ctx.fillRect(lx * r * 0.88 - 15, ly * r * 0.88 - 15 + step, 30, 30);
+        ctx.strokeRect(lx * r * 0.88 - 15, ly * r * 0.88 - 15 + step, 30, 30);
       }
-      ctx.closePath();
-    };
-    oct(r);
+    }
+    this.octPath(ctx, r);
     ctx.fillStyle = '#1d100c';
     ctx.fill();
     ctx.globalCompositeOperation = 'lighter';
@@ -294,11 +306,11 @@ class Warden extends BossBase {
     ctx.lineWidth = 3.5;
     ctx.stroke();
     ctx.globalCompositeOperation = 'source-over';
-    oct(r * 0.7);
+    this.octPath(ctx, r * 0.7);
     ctx.strokeStyle = 'rgba(255,140,80,0.3)';
     ctx.lineWidth = 2;
     ctx.stroke();
-    for (const side of [-1, 1]) {
+    for (let side = -1; side <= 1; side += 2) {
       const px = side * r * 0.62 - r * 0.18, py = -r * 0.6;
       ctx.fillStyle = '#2a1510';
       ctx.fillRect(px, py, r * 0.36, r * 0.72);
@@ -428,6 +440,12 @@ class SwarmMind extends BossBase {
     yield 0.4;
   }
 
+  // polled every step of the shield attack, so a loop instead of every() with a fresh closure
+  pylonsDown() {
+    for (let i = 0; i < this.pylons.length; i++) if (!this.pylons[i].dead) return false;
+    return true;
+  }
+
   *shield(g) {
     const e = this.e, p = g.player, bd = g.bossDmg();
     this.shielded = true;
@@ -447,7 +465,7 @@ class SwarmMind extends BossBase {
       const dt = yield;
       t += dt;
       shot -= dt;
-      if (this.pylons.every(q => q.dead)) break;
+      if (this.pylonsDown()) break;
       if (shot <= 0) {
         shot = this.phase === 1 ? 1.2 : 0.8;
         const base = Math.atan2(p.y - e.y, p.x - e.x);
@@ -458,7 +476,7 @@ class SwarmMind extends BossBase {
         AudioSys.play('enemyShoot');
       }
     }
-    const broken = this.pylons.every(q => q.dead);
+    const broken = this.pylonsDown();
     for (const q of this.pylons) {
       if (!q.dead) {
         q.dead = true;
@@ -540,6 +558,16 @@ class SwarmMind extends BossBase {
     yield 1.0;
   }
 
+  hexPath(ctx, cx, cy, rad) {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU;
+      if (i === 0) ctx.moveTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
+      else ctx.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
+    }
+    ctx.closePath();
+  }
+
   draw(ctx, g) {
     const e = this.e, t = g.time, r = e.r, p = g.player;
     this.drawMarker(ctx, t, '#7dff5a');
@@ -557,15 +585,6 @@ class SwarmMind extends BossBase {
     }
     ctx.globalCompositeOperation = 'source-over';
 
-    const hex = (cx, cy, rad) => {
-      ctx.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * TAU;
-        if (i === 0) ctx.moveTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
-        else ctx.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
-      }
-      ctx.closePath();
-    };
     ctx.fillStyle = '#0b1a08';
     ctx.strokeStyle = '#7dff5a';
     ctx.lineWidth = 2.5;
@@ -573,7 +592,7 @@ class SwarmMind extends BossBase {
       const a = (k / 6) * TAU + t * 0.2;
       const d = k === 6 ? 0 : r * 0.6;
       const pulse = 1 + 0.08 * Math.sin(t * 3 + k);
-      hex(e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, r * 0.38 * pulse);
+      this.hexPath(ctx, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, r * 0.38 * pulse);
       ctx.fill();
       ctx.stroke();
     }
@@ -617,6 +636,7 @@ class NullBoss extends BossBase {
     super(e, def);
     this.corruptT = 2;
     this.transitioning = false;
+    this.moteFx = 0;
   }
 
   restTime() { return this.phase === 1 ? U.rand(0.6, 1.0) : this.phase === 2 ? U.rand(0.45, 0.75) : U.rand(0.25, 0.5); }
@@ -644,13 +664,16 @@ class NullBoss extends BossBase {
     g.glitch(1.4);
     Projectiles.eraseEnemy(e.x, e.y, 4000);
     for (const h of Hazards.list) if (h.kind === 'beam' || h.kind === 'sector') h.t = 999;
-    let t = 0;
+    let t = 0, fx = 0.5;
     while (t < 2.2) {
       const dt = yield;
       t += dt;
       e.vx = (a.x - e.x) * 3;
       e.vy = (a.y - e.y) * 3;
-      if (Math.random() < 0.8) {
+      // inward shards: 0.8 per 60 fps frame, carried as a rate since it can pass one per step at low fps
+      fx += 0.8 * BOSS_FX_FPS * dt;
+      while (fx >= 1) {
+        fx -= 1;
         const ang = Math.random() * TAU;
         Particles.add(e.x + Math.cos(ang) * 260, e.y + Math.sin(ang) * 260, -Math.cos(ang) * 420, -Math.sin(ang) * 420, 0.6, 6, Math.random() < 0.5 ? '#ff0044' : '#00e5ff', 3, 0, 0);
       }
@@ -676,8 +699,13 @@ class NullBoss extends BossBase {
 
   tick(dt, g) {
     const e = this.e;
-    if (this.hidden < 0.5 && Math.random() < 0.6) {
-      Particles.add(e.x + U.rand(-e.r, e.r), e.y + U.rand(-e.r, e.r), U.rand(-50, 50), U.rand(-50, 50), 0.6, 5, Math.random() < 0.5 ? '#ff0044' : '#00e5ff', 3, 0, 1);
+    if (this.hidden < 0.5) {
+      // body motes: 0.6 per 60 fps frame, carried as a rate
+      this.moteFx += 0.6 * BOSS_FX_FPS * dt;
+      while (this.moteFx >= 1) {
+        this.moteFx -= 1;
+        Particles.add(e.x + U.rand(-e.r, e.r), e.y + U.rand(-e.r, e.r), U.rand(-50, 50), U.rand(-50, 50), 0.6, 5, Math.random() < 0.5 ? '#ff0044' : '#00e5ff', 3, 0, 1);
+      }
     }
     if (this.phase === 3 && !this.transitioning) {
       this.corruptT -= dt;
@@ -768,13 +796,17 @@ class NullBoss extends BossBase {
     yield 0.5;
     const sx = e.x, sy = e.y;
     const dur = len / 1600;
-    let t = 0;
+    let t = 0, fx = 0.5;
     while (t < dur) {
       const dt = yield;
       t += dt;
       e.vx = Math.cos(a) * 1600;
       e.vy = Math.sin(a) * 1600;
-      Particles.trail(e.x, e.y, '#ff0044', 18, 0.3);
+      fx += BOSS_FX_FPS * dt;
+      while (fx >= 1) {
+        fx -= 1;
+        Particles.trail(e.x, e.y, '#ff0044', 18, 0.3);
+      }
     }
     e.vx = 0;
     e.vy = 0;
@@ -1031,7 +1063,7 @@ class Conductor extends BossBase {
     while (t < 0.9) { const dt = yield; t += dt; }
     const sx = e.x, sy = e.y;
     Hazards.circle(e.x, e.y, 120, 0.05, 16 * bd, { color: '#3dd6ff', shake: 0.2 });
-    let travelled = 0;
+    let travelled = 0, fx = 0.5;
     while (travelled < len * 0.8) {
       const dt = yield;
       const step = 1450 * dt;
@@ -1039,7 +1071,11 @@ class Conductor extends BossBase {
       e.x += Math.cos(a) * step;
       e.y += Math.sin(a) * step;
       g.clampToArena(e);
-      Particles.trail(e.x, e.y, '#3dd6ff', 16, 0.35);
+      fx += BOSS_FX_FPS * dt;
+      while (fx >= 1) {
+        fx -= 1;
+        Particles.trail(e.x, e.y, '#3dd6ff', 16, 0.35);
+      }
       if (U.dist(e.x, e.y, p.x, p.y) < e.r + p.r + 10) p.takeDamage(26 * bd, e);
       if (U.dist(e.x, e.y, sx, sy) > 1000) break;
     }
@@ -1153,7 +1189,7 @@ class Conductor extends BossBase {
     ctx.stroke();
     // lamps
     ctx.globalCompositeOperation = 'lighter';
-    for (const side of [-1, 1]) {
+    for (let side = -1; side <= 1; side += 2) {
       ctx.globalAlpha = k * (0.5 + 0.5 * Math.sin(t * 5 + side));
       ctx.drawImage(Glow.get('#c2ff3d'), r * 0.55, side * r * 0.36 - 13, 26, 26);
     }
@@ -1223,9 +1259,13 @@ class Halo extends BossBase {
 
   tick(dt, g) {
     this.ringA += dt * (this.phase === 1 ? 0.7 : 1.3);
-    this.satellites = this.satellites.filter(s => s && !s.dead);
+    // compact in place rather than filter() so the fight allocates nothing per step
+    const sats = this.satellites;
+    let n = 0;
+    for (let i = 0; i < sats.length; i++) if (sats[i] && !sats[i].dead) sats[n++] = sats[i];
+    sats.length = n;
     // while sentries stand the core takes only a quarter of incoming damage
-    this.e.shielded = this.satellites.length > 0;
+    this.e.shielded = n > 0;
   }
 
   nextAttack(g) {

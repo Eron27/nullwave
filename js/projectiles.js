@@ -1,6 +1,12 @@
 'use strict';
 // player and enemy projectiles with pooling
 
+// cosmetic emitters are tuned per 60 fps frame; rates scale with dt so every refresh rate looks the same
+const PROJ_FX_FPS = 60;
+// homing shots steer every step but search for the nearest enemy only this often
+const HOMING_RANGE = 380;
+const HOMING_RETARGET = 0.1;
+
 const Projectiles = {
   player: [],
   enemy: [],
@@ -38,6 +44,10 @@ const Projectiles = {
     p.critBonus = o.critBonus || 0;
     p.hits = null;
     p.age = 0;
+    // pooled objects must not keep chasing the previous owner's target
+    p.target = null;
+    p.retarget = 0;
+    p.trailFx = 0.5;
     this.player.push(p);
     return p;
   },
@@ -57,6 +67,7 @@ const Projectiles = {
     p.style = o.style || 'orb';
     p.free = !!o.free;
     p.age = 0;
+    p.target = null;
     this.enemy.push(p);
     return p;
   },
@@ -93,7 +104,13 @@ const Projectiles = {
       p.age += dt;
       p.life -= dt;
       if (p.homing > 0 && p.age > 0.05) {
-        const t = this.nearestEnemy(g, p.x, p.y, 380, p.hits);
+        // steer every step but search the grid only a few times per second or when the target is lost
+        let t = p.target;
+        p.retarget -= dt;
+        if (p.retarget <= 0 || !t || t.dead || t.spawnT > 0 || t.untargetable || U.dist2(p.x, p.y, t.x, t.y) > HOMING_RANGE * HOMING_RANGE) {
+          p.retarget = HOMING_RETARGET;
+          t = p.target = this.nearestEnemy(g, p.x, p.y, HOMING_RANGE, p.hits);
+        }
         if (t) {
           const sp = Math.hypot(p.vx, p.vy);
           const cur = Math.atan2(p.vy, p.vx);
@@ -109,7 +126,13 @@ const Projectiles = {
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      if (p.style === 'missile' && Math.random() < 0.6) Particles.trail(p.x, p.y, p.color, 5, 0.25);
+      if (p.style === 'missile') {
+        p.trailFx += 0.6 * PROJ_FX_FPS * dt;
+        while (p.trailFx >= 1) {
+          p.trailFx -= 1;
+          Particles.trail(p.x, p.y, p.color, 5, 0.25);
+        }
+      }
 
       let remove = p.life <= 0;
       if (!remove && !p.noWall && World.pointBlocked(p.x, p.y)) {
@@ -127,6 +150,8 @@ const Projectiles = {
           const res = g.projectileHit(p, e);
           if (!p.hits) p.hits = [];
           p.hits.push(e.id);
+          // a hit enemy is excluded from homing, so drop it from the cache too
+          if (p.target === e) p.target = null;
           if (res === 'blocked') { remove = true; break; }
           if (p.pierce > 0) { p.pierce--; continue; }
           if (p.bounce > 0 && this.bounce(p, g)) { p.bounce--; break; }
@@ -149,6 +174,9 @@ const Projectiles = {
     p.vx = Math.cos(a) * sp;
     p.vy = Math.sin(a) * sp;
     p.life = Math.max(p.life, 0.45);
+    // same search homing would run next step, so reuse it
+    p.target = t;
+    p.retarget = HOMING_RETARGET;
     Particles.sparks(p.x, p.y, 3, p.color, a, 0.8, 300, 0.18, 1.5);
     return true;
   },
@@ -183,7 +211,7 @@ const Projectiles = {
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      if (p.style === 'missile' && Math.random() < 0.5) Particles.trail(p.x, p.y, '#ff8a3d', 6, 0.3);
+      if (p.style === 'missile' && Math.random() < 0.5 * PROJ_FX_FPS * dt) Particles.trail(p.x, p.y, '#ff8a3d', 6, 0.3);
 
       let remove = p.life <= 0;
       if (!remove && World.pointBlocked(p.x, p.y)) {

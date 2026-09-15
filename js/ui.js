@@ -230,6 +230,7 @@ const UI = {
     });
     this.root.addEventListener('input', (e) => {
       if (e.target.id === 'fpsSlider') { this.setFpsLimit(e.target); return; }
+      if (e.target.id === 'qualitySlider') { this.setQualityTier(e.target); return; }
       const key = e.target.dataset.setting;
       if (key) this.setSetting(key, Number(e.target.value) / 100);
     });
@@ -400,8 +401,8 @@ const UI = {
         this.setSetting('resolution', v === 'auto' ? 'auto' : Number(v));
         break;
       }
-      case 'set-quality':
-        this.setSetting('particles', el.dataset.value);
+      case 'set-quality-mode':
+        this.setSetting('qualityMode', el.dataset.value);
         AudioSys.play('uiClick');
         this.build_settings();
         break;
@@ -425,7 +426,7 @@ const UI = {
         break;
       case 'reset-graphics': {
         const d = SaveSystem.defaults().settings;
-        for (const k of ['brightness', 'contrast', 'saturation', 'bloom', 'vignette', 'scanlines', 'flashes', 'resolution', 'shake']) s.settings[k] = d[k];
+        for (const k of ['brightness', 'contrast', 'saturation', 'bloom', 'vignette', 'scanlines', 'flashes', 'resolution', 'shake', 'qualityMode', 'qualityTier']) s.settings[k] = d[k];
         SaveSystem.save();
         Game.applySettings();
         this.build_settings();
@@ -481,6 +482,20 @@ const UI = {
     if (!val) return;
     const lim = SaveSystem.data.settings.fpsLimit;
     val.textContent = lim ? lim + ' FPS' : Lang.t('dom.fpsUnlimited');
+  },
+
+  // with AUTO the slider is the highest tier the governor may use, otherwise it is the tier itself
+  setQualityTier(input) {
+    this.setSetting('qualityTier', Math.round(Number(input.value)));
+    this.qualityLabel();
+  },
+
+  qualityLabel() {
+    const val = document.getElementById('qualityVal');
+    if (!val) return;
+    const st = SaveSystem.data.settings;
+    const name = Lang.t('dom.qT' + st.qualityTier);
+    val.textContent = st.qualityMode === 'auto' ? Lang.t('dom.qUpTo', { tier: name }) : name;
   },
 
   // ---------- progress transfer ----------
@@ -707,11 +722,12 @@ const UI = {
       rh.hidden = false;
       rh.classList.toggle('warn', warn);
     }
-    const qn2 = document.getElementById('qualityNote');
-    if (qn2) {
-      const auto2 = SaveSystem.data.settings.particles === 'auto';
-      const qt2 = auto2 ? Lang.t('dom.qualityNote', { level: Game.autoLevel.toUpperCase() }) : '';
-      if (qn2.textContent !== qt2) qn2.textContent = qt2;
+    // the tier and backing resolution in use right now, which AUTO keeps adjusting
+    const qn = document.getElementById('qualityNote');
+    if (qn && Game.canvas) {
+      let qt = Lang.t('dom.qualityNow', { tier: Lang.t('dom.qT' + Game.tier), w: Game.canvas.width, h: Game.canvas.height });
+      if (Governor.pace > 1) qt += ' · ' + Lang.t('dom.qualityHalf');
+      if (qn.textContent !== qt) qn.textContent = qt;
     }
     const el = document.getElementById('refreshNote');
     if (!el) return;
@@ -729,12 +745,6 @@ const UI = {
     if (el.textContent !== txt) el.textContent = txt;
     const slow = hz <= 65;
     el.classList.toggle('warn', slow);
-    const qn = document.getElementById('qualityNote');
-    if (qn) {
-      const auto = SaveSystem.data.settings.particles === 'auto';
-      const qt = auto ? Lang.t('dom.qualityNote', { level: Game.autoLevel.toUpperCase() }) : '';
-      if (qn.textContent !== qt) qn.textContent = qt;
-    }
     const hint = document.getElementById('fpsHint');
     if (!hint) return;
     hint.hidden = !slow;
@@ -764,7 +774,10 @@ const UI = {
       b.classList.toggle('on', on);
       b.textContent = Lang.t(on ? 'ui.on' : 'ui.off');
     });
-    el.querySelectorAll('[data-action="set-quality"]').forEach(b => b.classList.toggle('on', b.dataset.value === st.particles));
+    el.querySelectorAll('[data-action="set-quality-mode"]').forEach(b => b.classList.toggle('on', b.dataset.value === st.qualityMode));
+    const qs = document.getElementById('qualitySlider');
+    if (qs) qs.value = st.qualityTier;
+    this.qualityLabel();
     el.querySelectorAll('[data-action="set-lang"]').forEach(b => b.classList.toggle('on', b.dataset.value === Lang.code));
     el.querySelectorAll('[data-action="set-aspect"]').forEach(b => b.classList.toggle('on', b.dataset.value === st.aspect));
     const fps = document.getElementById('fpsSlider');

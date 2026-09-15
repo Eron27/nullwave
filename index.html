@@ -118,13 +118,12 @@
             <div class="set-row"><label data-i18n="dom.dmgNumbers">Damage Numbers</label><button class="toggle" data-action="toggle-setting" data-setting="damageNumbers">ON</button></div>
             <div class="set-row"><label data-i18n="dom.autoFireDefault">Auto-Fire by Default</label><button class="toggle" data-action="toggle-setting" data-setting="autoFire">OFF</button></div>
             <div class="set-row"><label data-i18n="dom.showFps">Show FPS</label><button class="toggle" data-action="toggle-setting" data-setting="showFps">OFF</button></div>
-            <div class="set-row"><label data-i18n="dom.quality">Effects Quality</label><span class="set-note" id="qualityNote"></span>
+            <div class="set-row quality-row"><label data-i18n="dom.quality">Effects Quality</label><span class="set-note" id="qualityNote"></span>
               <div class="seg">
-                <button data-action="set-quality" data-value="auto" data-i18n="dom.qAuto">AUTO</button>
-                <button data-action="set-quality" data-value="low" data-i18n="dom.qLow">LOW</button>
-                <button data-action="set-quality" data-value="medium" data-i18n="dom.qMed">MEDIUM</button>
-                <button data-action="set-quality" data-value="high" data-i18n="dom.qHigh">HIGH</button>
+                <button data-action="set-quality-mode" data-value="auto" data-i18n="dom.qAuto">AUTO</button>
+                <button data-action="set-quality-mode" data-value="fixed" data-i18n="dom.qFixed">FIXED</button>
               </div>
+              <input type="range" min="0" max="6" step="1" id="qualitySlider"><span class="val" id="qualityVal"></span>
             </div>
             <div class="set-row"><label data-i18n="dom.fullscreen">Fullscreen</label><button class="btn small" data-action="fullscreen" data-i18n="dom.toggleBtn">TOGGLE</button></div>
           </div>
@@ -334,6 +333,7 @@
   <script src="js/input.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/saveSystem.js"></script>
+  <script src="js/quality.js"></script>
   <script src="js/particles.js"></script>
   <script src="js/progression.js"></script>
   <script src="js/world.js"></script>

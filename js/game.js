@@ -12,17 +12,24 @@ const Game = {
   fpsAcc: 0,
   fpsFrames: 0,
   scale: 1,
-  quality: '',
-  nextDraw: 0,
-  rafLast: 0,
+  tier: 6,
+  resTier: 6,
+  fx: QUALITY_TIERS[6],
   autoLevel: 'high',
-  autoLowT: 0,
-  autoHighT: 0,
+  qualityKey: '',
+  nextDraw: 0,
+  lastDrawTs: 0,
+  frameState: '',
+  frozen: '',
+  redraw: true,
+  cssW: 0,
+  cssH: 0,
+  cssView: 0,
+  resizeTimer: 0,
   benchText: '',
   musicT: 0,
   renderMode: 'auto',
   pendingAnomaly: false,
-  rafSamples: [],
   refreshHz: 0,
   refreshMs: 0,
   cam: { x: 0, y: 0, trauma: 0, sx: 0, sy: 0 },
@@ -67,6 +74,17 @@ const Game = {
   debug: false,
   god: false,
   lastErr: '',
+  queryDepth: 0,
+  queryLists: [],
+  segSeen: new Set(),
+  segTmp: [],
+  hitOpts: { source: '', weapon: null, kb: 0, dirX: 0, dirY: 0, color: '', critBonus: 0 },
+  boltPool: [],
+  gemSizes: [5, 7, 9],
+  gemColors: ['#29e7ff', '#5dff9a', '#c77dff'],
+  gemCache: [],
+  xpBuckets: new Map(),
+  xpCompactT: -1,
 
   boot() {
     this.canvas = document.getElementById('game');
@@ -81,15 +99,24 @@ const Game = {
     World.init();
     Enemies.init();
     UI.init();
+    this.startQuality();
     this.applySettings();
-    window.addEventListener('resize', () => this.resize());
+    // resize events come in bursts, and every canvas reallocation costs a hitch
+    window.addEventListener('resize', () => {
+      clearTimeout(this.resizeTimer);
+      this.resizeTimer = setTimeout(() => this.resize(), 150);
+    });
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) return;
       this.pause();
       this.saveRunSnapshot();
+      this.savePerf();
     });
     window.addEventListener('blur', () => this.pause());
-    window.addEventListener('pagehide', () => this.saveRunSnapshot());
+    window.addEventListener('pagehide', () => {
+      this.saveRunSnapshot();
+      this.savePerf();
+    });
     this.resize();
     this.state = 'menu';
     UI.show('title');
@@ -103,24 +130,81 @@ const Game = {
     if (/[?&]bench/.test(location.search)) setTimeout(() => this.runBench(), 600);
   },
 
-  // the fixed choice, or whatever the auto governor settled on
+  // the old three step name of the tier in use, for code that still thinks in low, medium and high
   effectiveQuality() {
-    const q = SaveSystem.data.settings.particles;
-    return q === 'auto' ? this.autoLevel : q;
+    return QUALITY_LEGACY[this.tier];
   },
 
   applySettings() {
     const s = SaveSystem.data.settings;
     AudioSys.setVolumes({ master: s.master, music: s.music, sfx: s.sfx });
-    Particles.setQuality(this.effectiveQuality());
     FloatText.enabled = s.damageNumbers;
+    this.applyQualityMode();
+    this.applyTier();
     this.applyDisplay(s);
     if (this.run) this.autoFire = s.autoFire;
-    const eff = this.effectiveQuality();
-    if (this.canvas && this.quality !== eff) {
-      this.quality = eff;
-      this.resize();
+    this.redraw = true;
+  },
+
+  // AUTO starts where the last session settled, a fixed choice uses its tier for effects and resolution
+  startQuality() {
+    const s = SaveSystem.data.settings, perf = SaveSystem.data.perf;
+    this.qualityKey = s.qualityMode + s.qualityTier;
+    if (s.qualityMode === 'fixed') {
+      this.tier = this.resTier = s.qualityTier;
+      return;
     }
+    const saved = perf.t >= 0 && perf.r >= 0;
+    this.tier = Math.min(saved ? perf.t : 4, s.qualityTier);
+    this.resTier = Math.min(saved ? perf.r : s.qualityTier, s.qualityTier);
+  },
+
+  applyQualityMode() {
+    const s = SaveSystem.data.settings;
+    const key = s.qualityMode + s.qualityTier;
+    if (key === this.qualityKey) return;
+    this.qualityKey = key;
+    Governor.clear();
+    if (s.qualityMode === 'fixed') {
+      this.tier = this.resTier = s.qualityTier;
+    } else {
+      this.tier = Math.min(this.tier, s.qualityTier);
+      this.resTier = Math.min(this.resTier, s.qualityTier);
+    }
+    // older builds only read the three step setting
+    s.particles = s.qualityMode === 'auto' ? 'auto' : QUALITY_LEGACY[s.qualityTier];
+    this.applyRenderSize();
+  },
+
+  setTier(t) {
+    this.tier = t;
+    this.applyTier();
+  },
+
+  setResTier(r) {
+    this.resTier = r;
+    this.applyRenderSize();
+  },
+
+  // hands the tier's knobs to every system that reads them
+  applyTier() {
+    const fx = QUALITY_TIERS[this.tier];
+    this.fx = fx;
+    this.autoLevel = QUALITY_LEGACY[this.tier];
+    Particles.setQuality(this.autoLevel);
+    const sc = document.getElementById('scanlines');
+    if (sc) sc.hidden = !fx.scanlines;
+    document.body.classList.toggle('no-blur', !fx.blur);
+    this.redraw = true;
+  },
+
+  savePerf() {
+    if (SaveSystem.data.settings.qualityMode !== 'auto') return;
+    const p = SaveSystem.data.perf;
+    p.t = this.tier;
+    p.r = this.resTier;
+    p.hz = Refresh.hz;
+    SaveSystem.save();
   },
 
   // brightness, contrast and colour ride on the compositor, so they cost nothing per frame
@@ -144,32 +228,43 @@ const Game = {
     this.applyAspect(ww, wh);
     const s = Math.min(ww / VIEW_W, wh / VIEW_H);
     const cw = Math.max(320, Math.floor(VIEW_W * s)), ch = Math.max(180, Math.floor(VIEW_H * s));
-    const app = document.getElementById('app');
-    app.style.width = cw + 'px';
-    app.style.height = ch + 'px';
-    // the canvas renders at its own resolution and the browser scales it to the window
-    const res = SaveSystem.data.settings.resolution;
-    let pw, ph;
-    if (res === 'auto') {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const q = this.effectiveQuality();
-      const maxW = q === 'low' ? 1280 : q === 'medium' ? 1920 : 2560;
-      pw = Math.round(cw * dpr);
-      ph = Math.round(ch * dpr);
-      if (pw > maxW) { ph = Math.round((ph * maxW) / pw); pw = maxW; }
-    } else {
-      // a chosen resolution wins over the quality cap, height follows the aspect
-      pw = Math.round(Number(res) / 2) * 2;
-      ph = Math.round((pw * VIEW_H) / VIEW_W / 2) * 2;
+    if (cw !== this.cssW || ch !== this.cssH || VIEW_W !== this.cssView) {
+      this.cssW = cw;
+      this.cssH = ch;
+      this.cssView = VIEW_W;
+      const app = document.getElementById('app');
+      app.style.width = cw + 'px';
+      app.style.height = ch + 'px';
+      this.canvas.style.width = cw + 'px';
+      this.canvas.style.height = ch + 'px';
+      UI.setScale(cw / VIEW_W);
     }
-    pw = Math.max(320, pw);
-    ph = Math.max(180, ph);
-    this.canvas.width = pw;
-    this.canvas.height = ph;
-    this.canvas.style.width = cw + 'px';
-    this.canvas.style.height = ch + 'px';
+    this.applyRenderSize();
+  },
+
+  // the canvas renders at its own resolution and the browser scales it to the window
+  renderWidth(r) {
+    const res = SaveSystem.data.settings.resolution;
+    // a chosen resolution wins over the tier cap
+    if (res !== 'auto') return Math.max(320, Math.round(Number(res) / 2) * 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    return Math.max(320, Math.min(Math.round(this.cssW * dpr), QUALITY_TIERS[r].width));
+  },
+
+  // only touches the canvas when its size really changes, a reallocation is a visible hitch
+  applyRenderSize() {
+    if (!this.canvas || !this.cssW) return;
+    const pw = this.renderWidth(this.resTier);
+    // height follows the window shape, or the view aspect for a chosen resolution
+    const ph = Math.max(180, SaveSystem.data.settings.resolution === 'auto'
+      ? Math.round((pw * this.cssH) / this.cssW)
+      : Math.round((pw * VIEW_H) / VIEW_W / 2) * 2);
+    if (this.canvas.width !== pw || this.canvas.height !== ph) {
+      this.canvas.width = pw;
+      this.canvas.height = ph;
+      this.redraw = true;
+    }
     this.scale = pw / VIEW_W;
-    UI.setScale(cw / VIEW_W);
   },
 
   // 16:9, 21:9 or simply the window shape
@@ -184,64 +279,32 @@ const Game = {
     World.initWeather(World.weatherKind);
   },
 
-  // steps effects down when frames get expensive and back up when there is room again,
-  // measured against the display rate so a 60 hz screen is not treated as a slow machine
-  updateAutoQuality(dt) {
-    if (this.state !== 'playing') { this.autoLowT = 0; this.autoHighT = 0; return; }
-    const hz = this.refreshHz || 60;
-    const target = Math.min(hz, SaveSystem.data.settings.fpsLimit || hz);
-    const fps = this.fps;
-    const down = target * 0.72;
-    const up = target * 0.93;
-    if (fps < down) { this.autoLowT += dt; this.autoHighT = 0; }
-    else if (fps > up) { this.autoHighT += dt; this.autoLowT = 0; }
-    else { this.autoLowT = Math.max(0, this.autoLowT - dt); this.autoHighT = Math.max(0, this.autoHighT - dt); }
-    const order = ['low', 'medium', 'high'];
-    let i = order.indexOf(this.autoLevel);
-    if (i < 0) i = 2;
-    if (this.autoLowT > 2 && i > 0) { i--; this.autoLowT = 0; this.setAutoLevel(order[i]); }
-    else if (this.autoHighT > 12 && i < 2) { i++; this.autoHighT = 0; this.setAutoLevel(order[i]); }
-  },
-
-  setAutoLevel(level) {
-    if (this.autoLevel === level) return;
-    this.autoLevel = level;
-    Particles.setQuality(level);
-    this.quality = level;
-    this.resize();
-    if (this.debug) this.callout('AUTO QUALITY: ' + level.toUpperCase(), '#5dff9a');
-  },
-
-  // what the browser actually delivers, measured raw so the fps limit cannot skew it
-  measureRefresh(ts) {
-    const d = ts - this.rafLast;
-    this.rafLast = ts;
-    if (!(d > 0.4) || d > 120) return;
-    const s = this.rafSamples;
-    s.push(d);
-    if (s.length < 40) return;
-    if (s.length > 90) s.shift();
-    const sorted = s.slice().sort((a, b) => a - b);
-    const med = sorted[sorted.length >> 1];
-    this.refreshMs = med;
-    this.refreshHz = Math.round(1000 / med);
-  },
-
   loop(ts) {
-    this.measureRefresh(ts);
+    // what the display really delivers, measured on raw frames so the fps limit cannot skew it
+    Refresh.sample(ts, this.state !== 'playing');
+    this.refreshHz = Refresh.hz;
+    this.refreshMs = Refresh.ms;
+    const V = this.refreshMs || 16.7;
     // frames follow an ideal schedule, so a limit the display cannot divide still averages out exactly;
-    // half a display frame of slack absorbs timestamp jitter
+    // half a display frame of slack absorbs timestamp jitter. AUTO's half rate lock uses the same schedule.
     const limit = SaveSystem.data.settings.fpsLimit | 0;
-    if (limit > 0) {
-      const interval = 1000 / limit;
-      if (ts < this.nextDraw - (this.refreshMs || 16.7) * 0.5) {
+    let late;
+    if (limit > 0 || Governor.pace > 1) {
+      const interval = Math.max(limit > 0 ? 1000 / limit : 0, V * Governor.pace);
+      if (ts < this.nextDraw - V * 0.5) {
         requestAnimationFrame((t) => this.loop(t));
         return;
       }
+      late = ts > this.nextDraw + V * 0.75;
       this.nextDraw += interval;
       // fell behind (slow display, stalled tab): restart the schedule instead of catching up
       if (this.nextDraw < ts) this.nextDraw = ts + interval;
+    } else {
+      // at least one refresh was skipped since the previous frame
+      late = ts - this.lastDrawTs > V * 1.75;
     }
+    const gap = ts - this.lastDrawTs;
+    this.lastDrawTs = ts;
     let dt = (ts - this.last) / 1000;
     this.last = ts;
     if (!(dt >= 0)) dt = 0;
@@ -253,7 +316,7 @@ const Game = {
       this.fpsAcc = 0;
       this.fpsFrames = 0;
     }
-    if (SaveSystem.data.settings.particles === 'auto') this.updateAutoQuality(dt);
+    const work0 = performance.now();
     try {
       this.update(Math.min(dt, 1 / 30));
       this.render();
@@ -261,6 +324,13 @@ const Game = {
       const msg = String(err && err.stack || err);
       if (msg !== this.lastErr) { console.error(err); this.lastErr = msg; }
     }
+    if (this.state !== this.frameState) {
+      this.frameState = this.state;
+      Governor.settle(ts);
+    } else if (this.state === 'playing' && !document.hidden) {
+      Governor.record(ts, gap, performance.now() - work0, late);
+    }
+    if (SaveSystem.data.settings.qualityMode === 'auto') Governor.update(ts, this);
     Input.endFrame();
     const hide = this.state === 'playing';
     if (hide !== this.cursorHidden) {
@@ -753,7 +823,7 @@ const Game = {
   // stress test for real hardware: ?debug&bench in the address bar. Plays the late, densest part of
   // several districts with a fixed seed and fixed steps, so two runs on the same machine compare directly.
   // Reports cpu time per frame (update and render) and canvas calls per frame; gpu raster is not included.
-  // options: &scenes=0,2,5 (district indices) &w=1920 (canvas width) &hz=120 &frames=480 &quality=low|medium|high
+  // options: &scenes=0,2,5 (district indices) &w=1920 (canvas width) &hz=120 &frames=480 &tier=0-6 (fixed effect tier, default 6)
   async runBench() {
     const q = new URLSearchParams(location.search);
     const scenes = (q.get('scenes') || '0,2,5').split(',').map(Number).filter(i => i >= 0 && i < DISTRICTS.length);
@@ -761,8 +831,11 @@ const Game = {
     const hz = U.clamp(Number(q.get('hz')) || 120, 30, 360);
     const frames = U.clamp(Number(q.get('frames')) || 480, 60, 5000);
     const s = SaveSystem.data.settings;
-    const quality = s.particles;
-    if (['low', 'medium', 'high'].includes(q.get('quality'))) s.particles = q.get('quality');
+    const mode = s.qualityMode, tierSetting = s.qualityTier;
+    // a fixed tier keeps AUTO from changing the scene while it is measured
+    const forced = Number(q.get('tier'));
+    s.qualityMode = 'fixed';
+    s.qualityTier = q.get('tier') !== null && forced >= 0 && forced <= 6 ? Math.round(forced) : 6;
     this.applySettings();
     const raf = () => new Promise(r => requestAnimationFrame(r));
     const pct = (a, p) => { const b = a.slice().sort((x, y) => x - y); return +b[Math.min(b.length - 1, Math.floor(b.length * p))].toFixed(2); };
@@ -824,7 +897,7 @@ const Game = {
         }
         const counts = this.benchCountCalls(60, () => { step(1 / hz); this.render(); });
         out.push({
-          district: di + 1, res: w + 'x' + this.canvas.height, hz, quality: this.effectiveQuality(),
+          district: di + 1, res: w + 'x' + this.canvas.height, hz, tier: this.tier,
           enemies: Enemies.list.length, projectiles: Projectiles.player.length + Projectiles.enemy.length,
           particles: Particles.count, pickups: this.pickups.length,
           update: [pct(upd, 0.5), pct(upd, 0.95)],
@@ -843,11 +916,12 @@ const Game = {
       this.saveRunSnapshot = real.snapshot;
       this.openLevelUp = real.levelUp;
       this.openAnomaly = real.anomaly;
-      s.particles = quality;
+      s.qualityMode = mode;
+      s.qualityTier = tierSetting;
       this.applySettings();
       this.resize();
     }
-    const line = out.map(o => 'D' + o.district + ' ' + o.res + ' q:' + o.quality + ' e' + o.enemies + ' p' + o.projectiles + ' fx' + o.particles + ' xp' + o.pickups +
+    const line = out.map(o => 'D' + o.district + ' ' + o.res + ' T' + o.tier + ' e' + o.enemies + ' p' + o.projectiles + ' fx' + o.particles + ' xp' + o.pickups +
       ' | upd ' + o.update.join('/') + ' rnd ' + o.render.join('/') + ' frame ' + o.frame.join('/') + ' ms | over ' + o.overBudget + '% | calls ' + o.calls + ' sets ' + o.stateSets).join('\n');
     this.benchText = 'BENCH @' + hz + ' Hz (cpu ms p50/p95/p99)   ' + out.map(o => 'D' + o.district + ' ' + o.frame.join('/') + ' · ' + o.calls + ' calls').join('   |   ');
     window.benchResult = out;
@@ -1134,7 +1208,8 @@ const Game = {
     if (!pt) return;
     pt.t += dt;
     pt.open = Math.min(1, pt.t / 1.2);
-    if (Math.random() < 0.8) {
+    // per second rather than per frame, as dense as at 60 fps
+    if (Math.random() < 0.8 * 60 * dt) {
       const a = Math.random() * TAU;
       Particles.add(pt.x + Math.cos(a) * 110, pt.y + Math.sin(a) * 110, -Math.cos(a) * 160, -Math.sin(a) * 160, 0.6, 5, Math.random() < 0.5 ? '#29e7ff' : '#ff2e88', 0, 0, 0.5);
     }
@@ -1248,14 +1323,20 @@ const Game = {
       }
     }
     const sp = Math.hypot(p.vx, p.vy) || 1;
-    this.damageEnemy(e, p.dmg, {
-      source: p.weapon ? p.weapon.id : 'drone', weapon: p.weapon, kb: p.kb,
-      dirX: p.vx / sp, dirY: p.vy / sp, color: p.color, critBonus: p.critBonus,
-    });
+    // projectile hits never nest, so one options object serves all of them
+    const hit = this.hitOpts;
+    hit.source = p.weapon ? p.weapon.id : 'drone';
+    hit.weapon = p.weapon;
+    hit.kb = p.kb;
+    hit.dirX = p.vx / sp;
+    hit.dirY = p.vy / sp;
+    hit.color = p.color;
+    hit.critBonus = p.critBonus;
+    this.damageEnemy(e, p.dmg, hit);
     const pl = this.player;
     const qs = pl.has('quantumsplit');
     if (qs && p.canSplit && Math.random() < 0.25 * qs) {
-      for (const side of [-1, 1]) {
+      for (let side = -1; side <= 1; side += 2) {
         const a = Math.atan2(p.vy, p.vx) + side * 0.55;
         const child = Projectiles.firePlayer({
           x: p.x, y: p.y, vx: Math.cos(a) * sp * 0.9, vy: Math.sin(a) * sp * 0.9,
@@ -1290,8 +1371,9 @@ const Game = {
     }
     if (e.freeze > 0) dmg *= 1.25;
     if (e.shock > 0) {
-      const arc = pl.getWeapon('arc');
-      dmg *= arc && arc.evolved ? 1.3 : 1.15;
+      let evolved = false;
+      for (let i = 0; i < pl.weapons.length; i++) if (pl.weapons[i].id === 'arc') { evolved = !!pl.weapons[i].evolved; break; }
+      dmg *= evolved ? 1.3 : 1.15;
     }
     if (e.vulnerable > 0) dmg *= 1.5;
     if (e.shielded) dmg *= 0.45;
@@ -1420,15 +1502,35 @@ const Game = {
     if (run.streak > run.maxStreak) run.maxStreak = run.streak;
   },
 
+  // reusable arrays for grid queries; nested calls (a kill inside a blast that damages again) get their own level
+  takeList() {
+    const d = this.queryDepth++;
+    return this.queryLists[d] || (this.queryLists[d] = []);
+  },
+
+  dropList() {
+    this.queryLists[--this.queryDepth].length = 0;
+  },
+
   explode(x, y, r, dmg, o) {
     o = o || {};
-    const list = this.grid.query(x, y, r, []);
-    for (const e of list) {
-      if (e.dead || e === o.exclude) continue;
-      const rr = r + e.r;
-      if (U.dist2(x, y, e.x, e.y) > rr * rr) continue;
-      const a = Math.atan2(e.y - y, e.x - x);
-      this.damageEnemy(e, dmg, { source: o.source || 'explosion', explosion: true, kb: o.kb === undefined ? 240 : o.kb, dirX: Math.cos(a), dirY: Math.sin(a), color: o.color, quiet: true });
+    const list = this.takeList();
+    this.grid.query(x, y, r, list);
+    // one options object per blast; damageEnemy only reads it while it runs
+    const hit = { source: o.source || 'explosion', explosion: true, kb: o.kb === undefined ? 240 : o.kb, dirX: 0, dirY: 0, color: o.color, quiet: true };
+    try {
+      for (let i = 0; i < list.length; i++) {
+        const e = list[i];
+        if (e.dead || e === o.exclude) continue;
+        const rr = r + e.r;
+        if (U.dist2(x, y, e.x, e.y) > rr * rr) continue;
+        const a = Math.atan2(e.y - y, e.x - x);
+        hit.dirX = Math.cos(a);
+        hit.dirY = Math.sin(a);
+        this.damageEnemy(e, dmg, hit);
+      }
+    } finally {
+      this.dropList();
     }
     const col = o.color || '#ff8a3d';
     if (o.small) {
@@ -1465,25 +1567,36 @@ const Game = {
   },
 
   damageEnemiesInRadius(x, y, r, dmg, o) {
-    const list = this.grid.query(x, y, r, []);
+    const list = this.takeList();
+    this.grid.query(x, y, r, list);
+    // one copy per call carries the direction, the caller's options stay untouched
+    const hit = Object.assign({}, o);
     let n = 0;
-    for (const e of list) {
-      if (e.dead || e === o.exclude) continue;
-      const rr = r + e.r;
-      if (U.dist2(x, y, e.x, e.y) > rr * rr) continue;
-      const a = Math.atan2(e.y - y, e.x - x);
-      this.damageEnemy(e, dmg, Object.assign({}, o, { dirX: Math.cos(a), dirY: Math.sin(a) }));
-      n++;
+    try {
+      for (let i = 0; i < list.length; i++) {
+        const e = list[i];
+        if (e.dead || e === o.exclude) continue;
+        const rr = r + e.r;
+        if (U.dist2(x, y, e.x, e.y) > rr * rr) continue;
+        const a = Math.atan2(e.y - y, e.x - x);
+        hit.dirX = Math.cos(a);
+        hit.dirY = Math.sin(a);
+        this.damageEnemy(e, dmg, hit);
+        n++;
+      }
+    } finally {
+      this.dropList();
     }
     return n;
   },
 
   enemiesOnSegment(x1, y1, x2, y2, halfW) {
     const out = [];
-    const seen = new Set();
+    const seen = this.segSeen;
+    seen.clear();
     const len = Math.hypot(x2 - x1, y2 - y1);
     const steps = Math.max(1, Math.ceil(len / 180));
-    const tmp = [];
+    const tmp = this.segTmp;
     for (let i = 0; i <= steps; i++) {
       const px = x1 + ((x2 - x1) * i) / steps, py = y1 + ((y2 - y1) * i) / steps;
       this.grid.query(px, py, 130 + halfW, tmp);
@@ -1496,25 +1609,29 @@ const Game = {
         }
       }
     }
+    seen.clear();
+    tmp.length = 0;
     return out;
   },
 
   damageEnemiesOnSegment(x1, y1, x2, y2, halfW, dmg, o) {
     const a = Math.atan2(y2 - y1, x2 - x1);
-    for (const e of this.enemiesOnSegment(x1, y1, x2, y2, halfW)) {
-      this.damageEnemy(e, dmg, Object.assign({}, o, { dirX: Math.cos(a), dirY: Math.sin(a) }));
-    }
+    const hit = Object.assign({}, o, { dirX: Math.cos(a), dirY: Math.sin(a) });
+    for (const e of this.enemiesOnSegment(x1, y1, x2, y2, halfW)) this.damageEnemy(e, dmg, hit);
   },
 
   pushEnemies(x, y, r, force) {
-    const list = this.grid.query(x, y, r, []);
-    for (const e of list) {
+    const list = this.takeList();
+    this.grid.query(x, y, r, list);
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
       if (e.dead || e.isBoss) continue;
       const dx = e.x - x, dy = e.y - y, d = Math.hypot(dx, dy) || 1;
       if (d > r + e.r) continue;
       e.x += (dx / d) * force;
       e.y += (dy / d) * force;
     }
+    this.dropList();
   },
 
   lightningStrikes(x, y, n, range, dmg) {
@@ -1523,7 +1640,7 @@ const Game = {
     const k = Math.min(n, list.length);
     for (let i = 0; i < k; i++) {
       const e = list[i];
-      this.addBolt([[e.x + U.rand(-50, 50), e.y - 560], [e.x, e.y]], '#b9a2ff', 4);
+      this.addBoltLine(e.x + U.rand(-50, 50), e.y - 560, e.x, e.y, '#b9a2ff', 4);
       Particles.flash(e.x, e.y, 70, '#b9a2ff', 0.2);
       Particles.sparks(e.x, e.y, 8, '#e0d6ff', null, TAU, 320, 0.3, 2);
       this.damageEnemy(e, dmg, { source: 'storm', kb: 120, elem: 'shock', color: '#b9a2ff' });
@@ -1532,15 +1649,20 @@ const Game = {
   },
 
   conduct(src, dmg) {
-    const list = this.grid.query(src.x, src.y, 190, []);
+    const list = this.takeList();
+    this.grid.query(src.x, src.y, 190, list);
     let n = 0;
-    for (const e of list) {
-      if (n >= 2) break;
-      if (e === src || e.dead || e.untargetable || e.spawnT > 0) continue;
-      if (U.dist2(src.x, src.y, e.x, e.y) > 190 * 190) continue;
-      this.addBolt([[src.x, src.y], [e.x, e.y]], '#b9a2ff', 2);
-      this.damageEnemy(e, dmg, { source: 'conductor', kb: 20, elem: 'shock', noProc: true, color: '#b9a2ff', quiet: true });
-      n++;
+    try {
+      for (let i = 0; i < list.length && n < 2; i++) {
+        const e = list[i];
+        if (e === src || e.dead || e.untargetable || e.spawnT > 0) continue;
+        if (U.dist2(src.x, src.y, e.x, e.y) > 190 * 190) continue;
+        this.addBoltLine(src.x, src.y, e.x, e.y, '#b9a2ff', 2);
+        this.damageEnemy(e, dmg, { source: 'conductor', kb: 20, elem: 'shock', noProc: true, color: '#b9a2ff', quiet: true });
+        n++;
+      }
+    } finally {
+      this.dropList();
     }
   },
 
@@ -1569,25 +1691,50 @@ const Game = {
     if (this.callouts.length > 4) this.callouts.shift();
   },
 
+  // bolt points are stored flat (x, y, x, y, ...) in pooled arrays
   addBolt(pts, color, width) {
-    const jag = [];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const [x1, y1] = pts[i], [x2, y2] = pts[i + 1];
-      const len = Math.hypot(x2 - x1, y2 - y1) || 1;
-      const segs = Math.max(2, Math.floor(len / 26));
-      const nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
-      for (let k = 0; k < segs; k++) {
-        const tt = k / segs;
-        const off = k === 0 ? 0 : U.rand(-1, 1) * Math.min(18, len * 0.12);
-        jag.push([x1 + (x2 - x1) * tt + nx * off, y1 + (y2 - y1) * tt + ny * off]);
-      }
+    const jag = this.boltPoints();
+    for (let i = 0; i < pts.length - 1; i++) this.jagSegment(jag, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+    const last = pts[pts.length - 1];
+    this.pushBolt(jag, last[0], last[1], color, width);
+  },
+
+  // a two point bolt without building a points array first
+  addBoltLine(x1, y1, x2, y2, color, width) {
+    const jag = this.boltPoints();
+    this.jagSegment(jag, x1, y1, x2, y2);
+    this.pushBolt(jag, x2, y2, color, width);
+  },
+
+  boltPoints() {
+    const jag = this.boltPool.pop() || [];
+    jag.length = 0;
+    return jag;
+  },
+
+  jagSegment(jag, x1, y1, x2, y2) {
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const segs = Math.max(2, Math.floor(len / 26));
+    const nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
+    for (let k = 0; k < segs; k++) {
+      const tt = k / segs;
+      const off = k === 0 ? 0 : U.rand(-1, 1) * Math.min(18, len * 0.12);
+      jag.push(x1 + (x2 - x1) * tt + nx * off, y1 + (y2 - y1) * tt + ny * off);
     }
-    jag.push(pts[pts.length - 1]);
-    if (this.bolts.length > 60) this.bolts.shift();
+  },
+
+  pushBolt(jag, x, y, color, width) {
+    jag.push(x, y);
+    if (this.bolts.length > this.fx.bolts) this.recycleBolt(this.bolts.shift());
     this.bolts.push({ pts: jag, color, width, life: 0.18, max: 0.18 });
   },
 
+  recycleBolt(b) {
+    if (this.boltPool.length < 64) this.boltPool.push(b.pts);
+  },
+
   addBeamFx(x1, y1, x2, y2, width, color) {
+    if (this.beams.length >= this.fx.beams) this.beams.shift();
     this.beams.push({ x1, y1, x2, y2, width, color, life: 0.24, max: 0.24 });
     Particles.sparks(x1, y1, 6, color, Math.atan2(y2 - y1, x2 - x1), 0.4, 700, 0.25, 2);
   },
@@ -1619,7 +1766,7 @@ const Game = {
   updateFx(dt, rawDt) {
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       this.bolts[i].life -= dt;
-      if (this.bolts[i].life <= 0) this.bolts.splice(i, 1);
+      if (this.bolts[i].life <= 0) this.recycleBolt(this.bolts.splice(i, 1)[0]);
     }
     for (let i = this.beams.length - 1; i >= 0; i--) {
       this.beams[i].life -= dt;
@@ -1627,13 +1774,19 @@ const Game = {
     }
     for (let i = this.shells.length - 1; i >= 0; i--) {
       const s = this.shells[i];
-      s.t += dt * this.enemyTimeScale;
-      if (s.t >= s.dur) this.shells.splice(i, 1);
+      const sdt = dt * this.enemyTimeScale;
+      s.t += sdt;
+      if (s.t >= s.dur) { this.shells.splice(i, 1); continue; }
+      // trail sparks per second instead of per drawn frame, as dense as at 60 fps
+      if (Math.random() < 0.4 * 60 * sdt) {
+        const k = s.t / s.dur;
+        Particles.trail(U.lerp(s.x1, s.x2, k), U.lerp(s.y1, s.y2, k) - Math.sin(k * Math.PI) * 240, s.color, 6, 0.25);
+      }
     }
     this.hurtFlash = Math.max(0, this.hurtFlash - rawDt * 1.8);
     this.flashA = Math.max(0, this.flashA - rawDt * 2.2);
     this.glitchT = Math.max(0, this.glitchT - rawDt);
-    if (this.run.district >= 2 && Math.random() < rawDt * 0.1) this.glitch(0.18);
+    if (this.fx.glitch && this.run.district >= 2 && Math.random() < rawDt * 0.1) this.glitch(0.18);
     if (this.banners.length) {
       const b = this.banners[0];
       b.t += rawDt;
@@ -1689,6 +1842,8 @@ const Game = {
     const amt = c.trauma * c.trauma * 30 * SaveSystem.data.settings.shake;
     c.sx = (Math.random() * 2 - 1) * amt;
     c.sy = (Math.random() * 2 - 1) * amt;
+    // the glitch jolts the picture sideways instead of copying strips of the canvas onto itself
+    if (this.glitchT > 0 && SaveSystem.data.settings.flashes > 0.15) c.sx += (Math.random() * 2 - 1) * 7 * Math.min(1, this.glitchT * 2);
   },
 
   // ---------- pickups and experience ----------
@@ -1706,20 +1861,26 @@ const Game = {
       this.spawnPickup('xp', x + U.rand(-8, 8), y + U.rand(-8, 8), piece, v > 5 ? 120 : 40);
       v -= piece;
     }
-    if (this.pickups.length > 380) this.compactXp();
+    if (this.pickups.length > 380 && Math.abs(this.time - this.xpCompactT) > 0.5) this.compactXp();
   },
 
+  // merges resting gems that share a 220 px cell, in place and at most twice a second
   compactXp() {
-    const buckets = new Map();
-    const keep = [];
-    for (const k of this.pickups) {
-      if (k.type !== 'xp' || k.magnet) { keep.push(k); continue; }
-      const key = Math.floor(k.x / 220) * 10000 + Math.floor(k.y / 220);
-      const b = buckets.get(key);
-      if (b) b.value += k.value;
-      else { buckets.set(key, k); keep.push(k); }
+    this.xpCompactT = this.time;
+    const buckets = this.xpBuckets, list = this.pickups;
+    let w = 0;
+    for (let i = 0; i < list.length; i++) {
+      const k = list[i];
+      if (k.type === 'xp' && !k.magnet) {
+        const key = Math.floor(k.x / 220) * 10000 + Math.floor(k.y / 220);
+        const b = buckets.get(key);
+        if (b) { b.value += k.value; continue; }
+        buckets.set(key, k);
+      }
+      list[w++] = k;
     }
-    this.pickups = keep;
+    list.length = w;
+    buckets.clear();
   },
 
   addXp(v) {
@@ -1848,6 +2009,11 @@ const Game = {
 
   render() {
     const ctx = this.ctx, S = this.scale;
+    // behind pause, cards, transition and results the picture stands still, so it is drawn once and left alone
+    const still = this.state === 'paused' || this.state === 'levelup' || this.state === 'transition' || this.state === 'results';
+    if (still && this.player && this.frozen === this.state && !this.redraw) return;
+    this.frozen = still ? this.state : '';
+    this.redraw = false;
     if (this.state === 'menu' || !this.player) {
       ctx.setTransform(S, 0, 0, S, 0, 0);
       World.drawMenu(ctx, this.time);
@@ -1899,7 +2065,7 @@ const Game = {
     const st = SaveSystem.data.settings;
     const vig = st.vignette, fl = st.flashes;
     World.drawWeather(ctx);
-    if (vig > 0) {
+    if (vig > 0 && this.fx.vignette) {
       ctx.globalAlpha = Math.min(1, vig);
       ctx.drawImage(World.vignette, 0, 0, VIEW_W, VIEW_H);
       ctx.globalAlpha = 1;
@@ -1941,30 +2107,33 @@ const Game = {
     if (this.glitchT > 0 && fl > 0.15) this.drawGlitch(ctx);
   },
 
+  // torn bands in red and cyan; reading the canvas back into itself forced the browser to finish and copy the whole frame
   drawGlitch(ctx) {
     const k = Math.min(1, this.glitchT * 2);
     if (Math.random() > 0.35 + 0.5 * k) return;
-    const cv = this.canvas, S = this.scale;
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    const n = 1 + Math.floor(Math.random() * 3 * k);
-    for (let i = 0; i < n; i++) {
-      const h = Math.max(2, Math.floor(U.rand(4, 36) * S));
-      const y = Math.floor(Math.random() * (cv.height - h));
-      const dx = Math.floor(U.rand(-28, 28) * k * S);
-      ctx.drawImage(cv, 0, y, cv.width, h, dx, y, cv.width, h);
-    }
     ctx.globalCompositeOperation = 'lighter';
+    const n = 1 + Math.floor(Math.random() * this.fx.glitchBands * k);
+    for (let i = 0; i < n; i++) {
+      const h = U.rand(4, 36);
+      const y = Math.random() * (VIEW_H - h);
+      const dx = U.rand(-28, 28) * k;
+      ctx.fillStyle = 'rgba(255,0,68,0.1)';
+      ctx.fillRect(dx, y, VIEW_W, h);
+      ctx.fillStyle = 'rgba(0,229,255,0.1)';
+      ctx.fillRect(-dx, y + h * 0.3, VIEW_W, h * 0.6);
+    }
     ctx.fillStyle = Math.random() < 0.5 ? 'rgba(255,0,68,0.12)' : 'rgba(0,229,255,0.12)';
-    ctx.fillRect(0, Math.random() * cv.height, cv.width, U.rand(2, 10) * S);
-    ctx.restore();
+    ctx.fillRect(0, Math.random() * VIEW_H, VIEW_W, U.rand(2, 10));
+    ctx.globalCompositeOperation = 'source-over';
   },
 
   drawCursor(ctx) {
     if (this.state !== 'playing') return;
     const m = Input.mouse, p = this.player;
-    const w = p.weapons.find(x => x.def.kind === 'aimed');
-    const ready = w ? w.readiness() : 1;
+    let ready = 1;
+    for (let i = 0; i < p.weapons.length; i++) {
+      if (p.weapons[i].def.kind === 'aimed') { ready = p.weapons[i].readiness(); break; }
+    }
     ctx.strokeStyle = '#29e7ff';
     ctx.lineWidth = 2;
     ctx.globalAlpha = 0.9;
@@ -1972,10 +2141,14 @@ const Game = {
     ctx.arc(m.x, m.y, 11, 0, TAU);
     ctx.stroke();
     ctx.beginPath();
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      ctx.moveTo(m.x + dx * 6, m.y + dy * 6);
-      ctx.lineTo(m.x + dx * 18, m.y + dy * 18);
-    }
+    ctx.moveTo(m.x + 6, m.y);
+    ctx.lineTo(m.x + 18, m.y);
+    ctx.moveTo(m.x - 6, m.y);
+    ctx.lineTo(m.x - 18, m.y);
+    ctx.moveTo(m.x, m.y + 6);
+    ctx.lineTo(m.x, m.y + 18);
+    ctx.moveTo(m.x, m.y - 6);
+    ctx.lineTo(m.x, m.y - 18);
     ctx.stroke();
     if (ready < 1) {
       ctx.strokeStyle = '#ffffff';
@@ -2001,28 +2174,51 @@ const Game = {
     ctx.globalCompositeOperation = 'source-over';
   },
 
+  // glow and diamond baked together per gem tier; rebuilt when the render scale or the glow sprites change
+  gemSprite(tier) {
+    const s = this.gemSizes[tier], col = this.gemColors[tier], glow = Glow.get(col);
+    const px = Math.max(8, Math.ceil(s * 4 * this.scale));
+    const c = this.gemCache[tier];
+    if (c && c.glow === glow && c.px === px) return c.cv;
+    const cv = c ? c.cv : document.createElement('canvas');
+    cv.width = cv.height = px;
+    const g = cv.getContext('2d');
+    const k = px / (s * 4);
+    g.setTransform(k, 0, 0, k, px / 2, px / 2);
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = 0.7;
+    g.drawImage(glow, -s * 2, -s * 2, s * 4, s * 4);
+    g.globalAlpha = 1;
+    g.fillStyle = col;
+    g.beginPath();
+    g.moveTo(0, -s);
+    g.lineTo(s * 0.7, 0);
+    g.lineTo(0, s);
+    g.lineTo(-s * 0.7, 0);
+    g.closePath();
+    g.fill();
+    this.gemCache[tier] = { cv, glow, px };
+    return cv;
+  },
+
   drawPickups(ctx, v) {
-    const t = this.time;
+    const t = this.time, list = this.pickups;
+    if (!list.length) return;
     ctx.globalCompositeOperation = 'lighter';
-    for (const k of this.pickups) {
-      if (k.x < v.x0 || k.x > v.x1 || k.y < v.y0 || k.y > v.y1) continue;
+    // experience gems first, one image each, so hundreds of them stay consecutive draws of three textures
+    const g0 = this.gemSprite(0), g1 = this.gemSprite(1), g2 = this.gemSprite(2);
+    for (let i = 0; i < list.length; i++) {
+      const k = list[i];
+      if (k.type !== 'xp' || k.x < v.x0 || k.x > v.x1 || k.y < v.y0 || k.y > v.y1) continue;
+      const tier = k.value >= 12 ? 2 : k.value >= 3 ? 1 : 0;
+      const s = this.gemSizes[tier];
+      ctx.drawImage(tier === 2 ? g2 : tier === 1 ? g1 : g0, k.x - s * 2, k.y - s * 2 + Math.sin(t * 4 + k.x * 0.05) * 2, s * 4, s * 4);
+    }
+    for (let i = 0; i < list.length; i++) {
+      const k = list[i];
+      if (k.type === 'xp' || k.x < v.x0 || k.x > v.x1 || k.y < v.y0 || k.y > v.y1) continue;
       const bob = Math.sin(t * 4 + k.x * 0.05) * 2;
-      if (k.type === 'xp') {
-        const big = k.value >= 12, mid = k.value >= 3;
-        const col = big ? '#c77dff' : mid ? '#5dff9a' : '#29e7ff';
-        const s = big ? 9 : mid ? 7 : 5;
-        ctx.globalAlpha = 0.7;
-        ctx.drawImage(Glow.get(col), k.x - s * 2, k.y - s * 2 + bob, s * 4, s * 4);
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = col;
-        ctx.beginPath();
-        ctx.moveTo(k.x, k.y - s + bob);
-        ctx.lineTo(k.x + s * 0.7, k.y + bob);
-        ctx.lineTo(k.x, k.y + s + bob);
-        ctx.lineTo(k.x - s * 0.7, k.y + bob);
-        ctx.closePath();
-        ctx.fill();
-      } else if (k.type === 'battery') {
+      if (k.type === 'battery') {
         ctx.drawImage(Glow.get('#5dff9a'), k.x - 20, k.y - 20 + bob, 40, 40);
         ctx.fillStyle = '#eafff1';
         ctx.fillRect(k.x - 3, k.y - 9 + bob, 6, 18);
@@ -2132,8 +2328,8 @@ const Game = {
     for (const b of this.bolts) {
       const a = b.life / b.max;
       ctx.beginPath();
-      ctx.moveTo(b.pts[0][0], b.pts[0][1]);
-      for (let i = 1; i < b.pts.length; i++) ctx.lineTo(b.pts[i][0], b.pts[i][1]);
+      ctx.moveTo(b.pts[0], b.pts[1]);
+      for (let i = 2; i < b.pts.length; i += 2) ctx.lineTo(b.pts[i], b.pts[i + 1]);
       ctx.strokeStyle = b.color;
       ctx.globalAlpha = 0.3 * a;
       ctx.lineWidth = b.width * 3.5;
@@ -2183,7 +2379,6 @@ const Game = {
       const k = s.t / s.dur;
       const x = U.lerp(s.x1, s.x2, k), y = U.lerp(s.y1, s.y2, k) - Math.sin(k * Math.PI) * 240;
       ctx.drawImage(Glow.get(s.color), x - 13, y - 13, 26, 26);
-      if (Math.random() < 0.4) Particles.trail(x, y, s.color, 6, 0.25);
     }
     ctx.globalCompositeOperation = 'source-over';
   },

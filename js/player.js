@@ -1,6 +1,11 @@
 'use strict';
 // the player android: movement, dash, abilities, stats and damage intake
 
+// cosmetic emitters are tuned per 60 fps frame; rates scale with dt so every refresh rate looks the same
+const PLAYER_FX_FPS = 60;
+// shared key lists so polling movement allocates nothing per frame
+const PLAYER_KEYS = { left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'] };
+
 class Player {
   constructor(charId) {
     const c = CHARACTERS[charId] || CHARACTERS.unit07;
@@ -155,7 +160,7 @@ class Player {
     if (this.naniteT > 0) {
       this.naniteT -= dt;
       regen += (s.maxHp * 0.35) / 3;
-      if (Math.random() < 0.4) Particles.add(this.x + U.rand(-16, 16), this.y + U.rand(-10, 10), 0, -60, 0.5, 5, '#5dff9a', 0, 0, 1);
+      if (Math.random() < 0.4 * PLAYER_FX_FPS * dt) Particles.add(this.x + U.rand(-16, 16), this.y + U.rand(-10, 10), 0, -60, 0.5, 5, '#5dff9a', 0, 0, 1);
     }
     if (regen > 0 && this.hp < s.maxHp) this.hp = Math.min(s.maxHp, this.hp + regen * dt);
     this.hpTrail = this.hpTrail > this.hp ? U.approach(this.hpTrail, this.hp, s.maxHp * 0.6 * dt) : this.hp;
@@ -169,10 +174,10 @@ class Player {
     }
 
     let ix = 0, iy = 0;
-    if (Input.anyDown(['KeyA', 'ArrowLeft'])) ix -= 1;
-    if (Input.anyDown(['KeyD', 'ArrowRight'])) ix += 1;
-    if (Input.anyDown(['KeyW', 'ArrowUp'])) iy -= 1;
-    if (Input.anyDown(['KeyS', 'ArrowDown'])) iy += 1;
+    if (Input.anyDown(PLAYER_KEYS.left)) ix -= 1;
+    if (Input.anyDown(PLAYER_KEYS.right)) ix += 1;
+    if (Input.anyDown(PLAYER_KEYS.up)) iy -= 1;
+    if (Input.anyDown(PLAYER_KEYS.down)) iy += 1;
     const il = Math.hypot(ix, iy);
     if (il > 0) { ix /= il; iy /= il; }
     this.moving = il > 0;
@@ -183,11 +188,12 @@ class Player {
       this.dashT -= dt;
       this.vx = this.dashDx * this.dashSpeed;
       this.vy = this.dashDy * this.dashSpeed;
-      this.afterT -= dt;
+      // a ghost every other 60 fps frame at any refresh rate; 1.9 frames keeps timer jitter from skipping one
       if (this.afterT <= 0) {
-        this.afterT = 0.022;
+        this.afterT += 1.9 / PLAYER_FX_FPS;
         this.afterimages.push({ x: this.x, y: this.y, life: 0.25 });
       }
+      this.afterT -= dt;
       if (this.has('phasedash')) {
         this.trailT -= dt;
         if (this.trailT <= 0) {
@@ -253,7 +259,8 @@ class Player {
     }
 
     const firing = Input.mouse.down || g.autoFire;
-    for (const w of this.weapons) w.update(dt, g, this, firing);
+    const weapons = this.weapons;
+    for (let i = 0; i < weapons.length; i++) weapons[i].update(dt, g, this, firing);
     Weapons.updateSupportDrones(dt, g, this);
 
     if (this.hp / s.maxHp < 0.3) {
