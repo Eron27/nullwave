@@ -151,6 +151,8 @@ const Upgrades = {
       for (const id in OVERDRIVE_DEFS) {
         const base = OVERDRIVE_DEFS[id].base;
         if (p.has(base) < UPGRADE_DEFS[base].max) continue;
+        // a line goes ranks, then its mastery, then overdrive, so mastery and overdrive never sit side by side
+        if (UPGRADE_DEFS['m_' + base] && !p.has('m_' + base)) continue;
         cands.push({ type: 'passive', id, rarity: 'rare', w: normalCount <= 6 ? 60 : 5 });
       }
     }
@@ -176,16 +178,19 @@ const Upgrades = {
         const d = UPGRADE_DEFS[card.id];
         const stacks = p.has(card.id);
         const desc = typeof d.desc === 'function' ? d.desc(p) : d.desc;
-        let tag = '';
-        if (d.mastery) tag = Lang.t('card.mastery');
+        let tag = '', badge = '';
+        if (d.mastery) tag = Lang.t('card.masteryTag');
         // overdrive keeps counting from the full rank of the line it continues
         else if (d.overdrive) tag = Lang.t('card.rankOpen', { n: UPGRADE_DEFS[d.base].max + stacks + 1 });
         else if (d.repeatable) tag = Lang.t('card.repeatable');
         else if (d.max === 1) tag = Lang.t('card.unique');
-        else tag = Lang.t('card.rank', { a: stacks + 1, b: d.max });
+        // an owned upgrade shows the step it takes, "Rang 2 / 2" read as if the card was already maxed and offered again
+        else if (stacks > 0) tag = Lang.t('card.rankUp', { a: stacks, b: stacks + 1, max: d.max });
+        else tag = Lang.t('card.rank', { a: 1, b: d.max });
+        if (!stacks && !d.repeatable && !d.mastery) badge = Lang.t('card.new');
+        else if (stacks > 0 && !d.overdrive && !d.repeatable) badge = stacks + 1 >= d.max ? Lang.t('card.finalRank') : Lang.t('card.upgradeBadge');
         return {
-          title: d.name, cat: d.cat, icon: d.icon, desc, tag,
-          badge: stacks || d.repeatable || d.mastery ? '' : Lang.t('card.new'),
+          title: d.name, cat: d.cat, icon: d.icon, desc, tag, badge,
           rarityName: d.overdrive ? Lang.t('card.overdriveRarity') : '',
         };
       }
