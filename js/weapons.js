@@ -364,7 +364,8 @@ const Weapons = {
 
     railgun(w, g, p) {
       const s = w.s, st = p.stats;
-      const dmg = s.dmg * p.weaponDamageMult(w);
+      // multishot never added beams, so it strengthens the one beam instead
+      const dmg = s.dmg * p.weaponDamageMult(w) * (1 + 0.2 * st.projCount);
       for (const a of Weapons.angles(p)) {
         const cx = Math.cos(a), cy = Math.sin(a);
         const x1 = p.x + cx * (p.r + 6), y1 = p.y + cy * (p.r + 6);
@@ -464,11 +465,11 @@ const Weapons = {
   chain(g, w, sx, sy, first, jumps, dmg, jumpR, fork) {
     const hit = [first.id];
     const pts = [[sx, sy]];
-    let cur = first;
+    let cur = first, k = 1;
     for (let i = 0; i <= jumps && cur; i++) {
-      pts.push([cur.x, cur.y]);
+      if (k === 1) pts.push([cur.x, cur.y]);
       const cx = cur.x, cy = cur.y;
-      g.damageEnemy(cur, dmg, { source: 'arc', weapon: w, kb: 40, elem: 'shock', color: w.def.color });
+      g.damageEnemy(cur, dmg * k, { source: 'arc', weapon: w, kb: 40, elem: 'shock', color: w.def.color });
       if (fork && i < jumps) {
         const f = Projectiles.nearestEnemy(g, cx, cy, jumpR, hit);
         if (f) {
@@ -478,8 +479,16 @@ const Weapons = {
         }
       }
       const next = Projectiles.nearestEnemy(g, cx, cy, jumpR, hit);
-      if (next) hit.push(next.id);
-      cur = next;
+      if (next) {
+        hit.push(next.id);
+        cur = next;
+        k = 1;
+      } else if (cur.dead || cur.untargetable) {
+        cur = null;
+      } else {
+        // nothing left to jump to: the remaining jumps hit the same target at 40 %, so a lone enemy or boss still takes real damage
+        k = 0.4;
+      }
     }
     g.addBolt(pts, w.def.color, 3);
   },

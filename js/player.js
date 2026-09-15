@@ -98,7 +98,7 @@ class Player {
     s.crit = c.crit + 0.03 * m('crit') + 0.05 * (u.lens || 0) + 0.03 * (u.odLens || 0) + 0.12 * (u.m_lens || 0) + Anomalies.boon(run, 'crit');
     s.critDmg = 1.5 + c.critDmg + 0.3 * (u.hollow || 0) + 0.1 * (u.odLens || 0) + 0.8 * (u.m_hollow || 0);
     s.pickup = 105 * (1 + 0.2 * m('magnet') + 0.3 * (u.magnet || 0) + 1 * (u.m_magnet || 0) + Anomalies.boon(run, 'pickup'));
-    s.dashCd = Math.max(0.3, c.dashCd * (1 - 0.08 * m('dash')) * Math.pow(0.88, u.capacitor || 0) * Math.pow(0.65, u.m_capacitor || 0) * (u.chronobreak ? 0.75 : 1));
+    s.dashCd = Math.max(0.45, c.dashCd * (1 - 0.08 * m('dash')) * Math.pow(0.88, u.capacitor || 0) * Math.pow(0.65, u.m_capacitor || 0) * (u.chronobreak ? 0.75 : 1));
     s.armor = c.armor + m('armor');
     s.regen = 0.25 * m('regen') + (u.regen || 0) + 3 * (u.m_regen || 0) + Anomalies.boon(run, 'regen');
     s.xpMult = 1 + 0.08 * m('xp') + 0.15 * (u.scavenger || 0) + 0.3 * (u.m_scavenger || 0) + Anomalies.boon(run, 'xp');
@@ -250,11 +250,12 @@ class Player {
       }
     }
 
+    if (this.chronoCd > 0) this.chronoCd -= dt;
     if (this.has('stormcaller')) {
       this.stormT -= dt;
       if (this.stormT <= 0) {
-        this.stormT = 1.5;
-        g.lightningStrikes(this.x, this.y, 3, 480, (40 + this.level * 3) * s.dmg);
+        this.stormT = 1;
+        g.lightningStrikes(this.x, this.y, 5, 480, (60 + this.level * 5) * s.dmg);
       }
     }
 
@@ -286,7 +287,9 @@ class Player {
     AudioSys.play('dash');
     Particles.ring(this.x, this.y, 8, 46, this.char.color, 0.25, 3);
     Particles.sparks(this.x, this.y, 8, this.char.color, Math.atan2(-dy, -dx), 1.2, 360, 0.25, 2);
-    if (this.has('chronobreak')) {
+    // the slow has its own cooldown, dashing on cooldown used to keep every enemy at 30 % speed for good
+    if (this.has('chronobreak') && !(this.chronoCd > 0)) {
+      this.chronoCd = 3;
       g.chronoT = Math.max(g.chronoT, 1.2);
       Particles.ring(this.x, this.y, 20, 260, '#7aa8ff', 0.45, 3);
     }

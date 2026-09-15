@@ -58,7 +58,7 @@ const ABILITIES = {
     desc: 'Repair 35% HP over 3 seconds and gain +40% attack speed for 6 seconds.',
   },
   chrono: {
-    id: 'chrono', name: 'Time Dilation', color: '#7aa8ff', cd: 20, cost: 60, unlockCost: 150,
+    id: 'chrono', name: 'Time Dilation', color: '#7aa8ff', cd: 14, cost: 45, unlockCost: 150,
     desc: 'Slow all enemies and their projectiles by 70% for 4.5 seconds.',
   },
   orbital: {

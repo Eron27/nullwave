@@ -22,7 +22,7 @@ const UPGRADE_DEFS = {
   // rare
   hollow: { name: 'Hollow-Point Protocol', rarity: 'rare', cat: 'Critical', icon: 'crit', max: 5, desc: '+30% critical damage.' },
   kinetic: { name: 'Kinetic Penetrators', rarity: 'rare', cat: 'Projectiles', icon: 'pierce', max: 3, desc: 'Projectiles pierce +1 additional enemy.' },
-  multishot: { name: 'Multishot Array', rarity: 'rare', cat: 'Projectiles', icon: 'multi', max: 3, desc: '+1 projectile for guns, +1 blade, +1 drone and +1 arc jump.' },
+  multishot: { name: 'Multishot Array', rarity: 'rare', cat: 'Projectiles', icon: 'multi', max: 3, desc: '+1 projectile for guns, +1 blade, +1 drone, +1 arc jump and +20% railgun damage.' },
   deflector: {
     name: 'Deflector Shield', rarity: 'rare', cat: 'Defense', icon: 'shield', max: 3,
     desc: (p) => p.has('deflector') ? 'Your shield recharges 3 seconds faster.' : 'A shield blocks one hit completely. Recharges every 14s.',
@@ -56,9 +56,9 @@ const UPGRADE_DEFS = {
   // legendary
   singularity: { name: 'Singularity Rounds', rarity: 'legendary', cat: 'Legendary', icon: 'hole', max: 1, desc: 'Every 15th projectile hit tears open a miniature black hole.' },
   mirror: { name: 'Mirror Protocol', rarity: 'legendary', cat: 'Legendary', icon: 'mirror', max: 1, desc: 'Aimed weapons also fire a full volley directly behind you.' },
-  chronobreak: { name: 'Chronobreak', rarity: 'legendary', cat: 'Legendary', icon: 'time', max: 1, desc: 'Dashing slows time for all enemies for 1.2s. Dash cooldown -25%.' },
+  chronobreak: { name: 'Chronobreak', rarity: 'legendary', cat: 'Legendary', icon: 'time', max: 1, desc: 'Dashing slows time for all enemies for 1.2s, at most every 3s. Dash cooldown -25%.' },
   novaheart: { name: 'Nova Heart', rarity: 'legendary', cat: 'Legendary', icon: 'nova', max: 1, desc: 'Dropping below 30% HP releases a massive nova and repairs 30% HP. 45s cooldown.' },
-  stormcaller: { name: 'Storm Caller', rarity: 'legendary', cat: 'Legendary', icon: 'shock', max: 1, desc: 'Every 1.5s, lightning strikes up to 3 enemies near you.' },
+  stormcaller: { name: 'Storm Caller', rarity: 'legendary', cat: 'Legendary', icon: 'shock', max: 1, desc: 'Every second, lightning strikes up to 5 enemies near you.' },
   infiniteloop: { name: 'Infinite Loop', rarity: 'legendary', cat: 'Legendary', icon: 'loop', max: 1, desc: 'Ability cooldown halved. Using your ability resets your dash and grants 1.2s of invulnerability.' },
 };
 
@@ -84,7 +84,7 @@ const MASTERY_DEFS = {
   m_servo: { base: 'servo', name: 'Mastery: Servos', icon: 'speed', desc: '+20% movement speed.' },
   m_capacitor: { base: 'capacitor', name: 'Mastery: Dash Capacitor', icon: 'dash', desc: '-35% dash cooldown.' },
   m_kinetic: { base: 'kinetic', name: 'Mastery: Penetrators', icon: 'pierce', desc: 'Projectiles pierce 2 more enemies.' },
-  m_multishot: { base: 'multishot', name: 'Mastery: Multishot', icon: 'multi', desc: '+2 projectiles, blades, drones and arc jumps.' },
+  m_multishot: { base: 'multishot', name: 'Mastery: Multishot', icon: 'multi', desc: '+2 projectiles, blades, drones and arc jumps, +40% railgun damage.' },
   m_magnet: { base: 'magnet', name: 'Mastery: Magnetic Coil', icon: 'magnet', desc: 'Double pickup radius.' },
   m_regen: { base: 'regen', name: 'Mastery: Auto-Repair', icon: 'heal', desc: 'Regenerate 3 more HP per second.' },
   m_scavenger: { base: 'scavenger', name: 'Mastery: Data Scavenger', icon: 'xp', desc: '+30% experience.' },
@@ -140,7 +140,9 @@ const Upgrades = {
       if (d.overdrive) continue;
       if (p.has(id) >= d.max) continue;
       if (d.req && !d.req(p)) continue;
-      cands.push({ type: 'passive', id, rarity: d.rarity, w: d.mastery ? 12 : rw[d.rarity] / 5 });
+      // masteries without a combat effect should not crowd the real legendaries out of the pool
+      const utility = id === 'm_magnet' || id === 'm_velocity' || id === 'm_servo' || id === 'm_scavenger';
+      cands.push({ type: 'passive', id, rarity: d.rarity, w: d.mastery ? (utility ? 4 : 12) : rw[d.rarity] / 5 });
     }
     // overdrive only continues a line that is already at full rank, and once the normal pool runs dry it carries
     // the level-ups. caches promise rare or better, and overdrive is weaker than the card it continues, so none there

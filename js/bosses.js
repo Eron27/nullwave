@@ -1418,9 +1418,10 @@ const BOSS_CLASSES = { warden: Warden, swarmmind: SwarmMind, conductor: Conducto
 const Bosses = {
   spawn(id, x, y, g) {
     const d = BOSS_DEFS[id];
-    // boss health follows the build's recent damage output, within fixed bounds
+    // boss health follows the build's recent damage output, within fixed bounds; the upper bound used to be
+    // reached from the second boss on, which left strong late builds with fights of a few seconds
     const dps = g.recentDps ? g.recentDps() : 0;
-    const hp = Math.round(U.clamp(dps * d.fightTime, d.hp * 0.45, d.hp * 1.2));
+    const hp = Math.round(U.clamp(dps * d.fightTime, d.hp * 0.45, d.hp * 1.6));
     const e = {
       id: ++Enemies.nextId, type: 'boss', bossId: id,
       def: { name: d.name, color: d.color, kbRes: 1, xp: 0, r: d.r, shape: 'boss', noCorpse: true },

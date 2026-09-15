@@ -1346,9 +1346,12 @@ const Game = {
         child.hits = [e.id];
       }
     }
-    if (pl.has('singularity')) {
+    // split children do not advance the count, and at most one well opens every 0.6 s
+    if (pl.has('singularity') && p.canSplit) {
       pl.hitCounter++;
-      if (pl.hitCounter % 15 === 0) {
+      if (pl.hitCounter >= 15 && !(this.time - pl.singT < 0.6)) {
+        pl.hitCounter = 0;
+        pl.singT = this.time;
         const dm = 1 + this.run.district * 0.8;
         Weapons.spawnWell(this, null, e.x, e.y, e.x, e.y, { r: 95 * pl.stats.area, dur: 1.5, dmg: 5 * pl.stats.dmg * dm, burst: 45 * pl.stats.dmg * dm, pull: 520 });
       }
@@ -1490,9 +1493,11 @@ const Game = {
       pl.frenzyT = 4;
     }
     const vol = pl.has('volatile');
-    const chain = o.explosion && pl.has('chainreaction') && Math.random() < 0.35;
+    // chained blasts stop after three generations instead of sweeping a whole late crowd
+    const gen = o.gen || 0;
+    const chain = o.explosion && gen < 3 && pl.has('chainreaction') && Math.random() < 0.35;
     if ((vol && Math.random() < 0.1 * vol) || chain) {
-      this.queueExplosion(e.x, e.y, 80 * pl.stats.explosionMult * pl.stats.area, (18 + pl.level * 2.2) * pl.stats.dmg * (1 + run.district * 0.5), { color: '#ff8a3d', source: 'explosion' }, chain ? 0.1 : 0.05);
+      this.queueExplosion(e.x, e.y, 80 * pl.stats.explosionMult * pl.stats.area, (18 + pl.level * 2.2) * pl.stats.dmg * (1 + run.district * 0.5), { color: '#ff8a3d', source: 'explosion', gen: chain ? gen + 1 : 0 }, chain ? 0.1 : 0.05);
     }
     if (o.inWell) {
       this.queueExplosion(e.x, e.y, 70 * pl.stats.area * pl.stats.explosionMult, (20 + pl.level * 2) * pl.stats.dmg * (1 + run.district * 0.5), { color: '#b84dff', source: 'explosion' }, 0.08);
@@ -1518,7 +1523,7 @@ const Game = {
     const list = this.takeList();
     this.grid.query(x, y, r, list);
     // one options object per blast; damageEnemy only reads it while it runs
-    const hit = { source: o.source || 'explosion', explosion: true, kb: o.kb === undefined ? 240 : o.kb, dirX: 0, dirY: 0, color: o.color, quiet: true };
+    const hit = { source: o.source || 'explosion', explosion: true, gen: o.gen || 0, kb: o.kb === undefined ? 240 : o.kb, dirX: 0, dirY: 0, color: o.color, quiet: true };
     try {
       for (let i = 0; i < list.length; i++) {
         const e = list[i];
@@ -1579,6 +1584,11 @@ const Game = {
         if (e.dead || e === o.exclude) continue;
         const rr = r + e.r;
         if (U.dist2(x, y, e.x, e.y) > rr * rr) continue;
+        // phase dash nodes overlap on big targets, so one enemy takes trail damage at most every 0.2 s
+        if (o.trail) {
+          if (e.trailT > this.time) continue;
+          e.trailT = this.time + 0.2;
+        }
         const a = Math.atan2(e.y - y, e.x - x);
         hit.dirX = Math.cos(a);
         hit.dirY = Math.sin(a);
@@ -1758,7 +1768,7 @@ const Game = {
       tr.tick -= dt;
       if (tr.tick <= 0) {
         tr.tick = 0.25;
-        this.damageEnemiesInRadius(tr.x, tr.y, r, tr.dmg, { source: 'phasedash', kb: 0, quiet: true, color: this.player.char.color });
+        this.damageEnemiesInRadius(tr.x, tr.y, r, tr.dmg, { source: 'phasedash', kb: 0, quiet: true, trail: true, color: this.player.char.color });
       }
       if (tr.life <= 0) this.trails.splice(i, 1);
     }
