@@ -191,7 +191,8 @@ const Game = {
     const fx = QUALITY_TIERS[this.tier];
     this.fx = fx;
     this.autoLevel = QUALITY_LEGACY[this.tier];
-    Particles.setQuality(this.autoLevel);
+    Particles.setTier(fx);
+    FloatText.max = fx.texts;
     const sc = document.getElementById('scanlines');
     if (sc) sc.hidden = !fx.scanlines;
     document.body.classList.toggle('no-blur', !fx.blur);

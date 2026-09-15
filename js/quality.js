@@ -2,14 +2,16 @@
 // effect tiers, the display refresh estimate and the AUTO governor that moves between tiers
 
 // tiers 2, 4 and 6 keep the resolution cap of the old low, medium and high
+// particles: share of burst and emitter particles, pool: live particle cap, texts: damage numbers on screen,
+// shadows: enemy drop shadows
 const QUALITY_TIERS = [
-  { width: 960, glitch: false, glitchBands: 1, vignette: false, scanlines: false, blur: false, bolts: 20, beams: 12 },
-  { width: 1120, glitch: false, glitchBands: 1, vignette: true, scanlines: false, blur: false, bolts: 30, beams: 16 },
-  { width: 1280, glitch: true, glitchBands: 2, vignette: true, scanlines: true, blur: false, bolts: 40, beams: 20 },
-  { width: 1600, glitch: true, glitchBands: 3, vignette: true, scanlines: true, blur: false, bolts: 50, beams: 30 },
-  { width: 1920, glitch: true, glitchBands: 3, vignette: true, scanlines: true, blur: true, bolts: 60, beams: 40 },
-  { width: 2240, glitch: true, glitchBands: 3, vignette: true, scanlines: true, blur: true, bolts: 60, beams: 60 },
-  { width: 2560, glitch: true, glitchBands: 3, vignette: true, scanlines: true, blur: true, bolts: 60, beams: 1e9 },
+  { width: 960, particles: 0.18, pool: 650, texts: 25, shadows: false, glitch: false, glitchBands: 1, vignette: false, scanlines: false, blur: false, bolts: 20, beams: 12 },
+  { width: 1120, particles: 0.25, pool: 900, texts: 40, shadows: false, glitch: false, glitchBands: 1, vignette: true, scanlines: false, blur: false, bolts: 30, beams: 16 },
+  { width: 1280, particles: 0.35, pool: 1180, texts: 55, shadows: true, glitch: true, glitchBands: 2, vignette: true, scanlines: true, blur: false, bolts: 40, beams: 20 },
+  { width: 1600, particles: 0.5, pool: 1600, texts: 70, shadows: true, glitch: true, glitchBands: 3, vignette: true, scanlines: true, blur: false, bolts: 50, beams: 30 },
+  { width: 1920, particles: 0.65, pool: 2020, texts: 85, shadows: true, glitch: true, glitchBands: 3, vignette: true, scanlines: true, blur: true, bolts: 60, beams: 40 },
+  { width: 2240, particles: 0.82, pool: 2500, texts: 100, shadows: true, glitch: true, glitchBands: 3, vignette: true, scanlines: true, blur: true, bolts: 60, beams: 60 },
+  { width: 2560, particles: 1, pool: 3000, texts: 110, shadows: true, glitch: true, glitchBands: 3, vignette: true, scanlines: true, blur: true, bolts: 60, beams: 1e9 },
 ];
 
 // the three step names older code and older builds understand

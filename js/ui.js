@@ -1000,7 +1000,21 @@ const UI = {
     ctx.globalAlpha = 1;
   },
 
+  // HUD text is rendered once per distinct string and style and then drawn as an image, snapped to whole
+  // device pixels. text with a size that animates every frame keeps drawing directly.
+  textCache: new Map(),
+  hudScale: 0,
+  hudText: false,
+  indicatorPts: [],
+
   text(ctx, str, x, y, size, color, align, weight, font) {
+    if (this.hudText && Number.isInteger(size)) {
+      const e = this.textSprite(ctx, str, size, color, weight, font);
+      const S = this.hudScale;
+      const left = align === 'center' ? x - e.w / 2 : align === 'right' ? x - e.w : x;
+      ctx.drawImage(e.cv, 0, 0, e.cw, e.ch, Math.round(left * S - e.pad) / S, Math.round(y * S - e.ch / 2) / S, e.cw / S, e.ch / S);
+      return;
+    }
     ctx.font = (weight || 700) + ' ' + size + 'px ' + (font || FONT_UI);
     ctx.textAlign = align || 'left';
     ctx.textBaseline = 'middle';
@@ -1008,11 +1022,68 @@ const UI = {
     ctx.fillText(str, x, y);
   },
 
+  textSprite(ctx, str, size, color, weight, font) {
+    const S = Game.scale || 1;
+    const cache = this.textCache;
+    if (S !== this.hudScale) {
+      cache.clear();
+      this.hudScale = S;
+    }
+    const spacing = 'letterSpacing' in ctx ? ctx.letterSpacing : '0px';
+    const key = (weight || 700) + '|' + size + '|' + (font || FONT_UI) + '|' + color + '|' + spacing + '|' + str;
+    let e = cache.get(key);
+    if (e) {
+      // recently used entries move to the back, so eviction takes the oldest
+      cache.delete(key);
+      cache.set(key, e);
+      return e;
+    }
+    let cv = null;
+    if (cache.size >= 300) {
+      const oldest = cache.keys().next().value;
+      cv = cache.get(oldest).cv;
+      cache.delete(oldest);
+    }
+    if (!cv) cv = document.createElement('canvas');
+    const px = size * S, fontStr = (weight || 700) + ' ' + px + 'px ' + (font || FONT_UI);
+    const sp = (parseFloat(spacing) || 0) * S + 'px';
+    let g = cv.getContext('2d');
+    g.font = fontStr;
+    if ('letterSpacing' in g) g.letterSpacing = sp;
+    const tw = g.measureText(str).width;
+    const pad = 2 + Math.ceil(px * 0.1);
+    const cw = Math.ceil(tw) + pad * 2, ch = Math.ceil(px * 1.6) + 2;
+    if (cv.width < cw || cv.height < ch) {
+      cv.width = Math.max(cv.width, cw);
+      cv.height = Math.max(cv.height, ch);
+      g = cv.getContext('2d');
+      g.font = fontStr;
+      if ('letterSpacing' in g) g.letterSpacing = sp;
+    }
+    g.clearRect(0, 0, cv.width, cv.height);
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.fillStyle = color;
+    g.fillText(str, pad, ch / 2);
+    e = { cv, cw, ch, pad, w: tw / S };
+    cache.set(key, e);
+    return e;
+  },
+
+  buffTag(ctx, x, label, col) {
+    const w = this.textSprite(ctx, label, 10, col, 700, FONT_MONO).w + 10;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(x, 96, w, 15);
+    this.text(ctx, label, x + 5, 104, 10, col, 'left', 700, FONT_MONO);
+    return x + w + 4;
+  },
+
   drawHUD(ctx, g) {
     const p = g.player, run = g.run;
     if (!p || !run) return;
     const t = g.time, st = p.stats;
     const cc = p.char.color;
+    this.hudText = true;
 
     // xp bar
     ctx.fillStyle = 'rgba(3,5,14,0.85)';
@@ -1064,22 +1135,13 @@ const UI = {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(hx + hw * (cost / 100) - 1, ey - 2, 2, 12);
 
-    const buffs = [];
-    if (p.frenzy > 0) buffs.push([Lang.t('hud.frenzy', { n: p.frenzy * 2 }), '#ff3b6b']);
-    if (p.adrenalT > 0) buffs.push([Lang.t('hud.adrenal'), '#ff8a3d']);
-    if (p.critT > 0) buffs.push([Lang.t('hud.crit'), '#ff3df2']);
-    if (p.naniteBuffT > 0) buffs.push([Lang.t('hud.nanites'), '#5dff9a']);
-    if (g.chronoT > 0) buffs.push([Lang.t('hud.timeSlow'), '#7aa8ff']);
-    if (p.revives > 0) buffs.push([Lang.t('hud.reboot'), '#5dff9a']);
     let bx = hx;
-    for (const [label, col] of buffs) {
-      ctx.font = '700 10px ' + FONT_MONO;
-      const w = ctx.measureText(label).width + 10;
-      ctx.fillStyle = 'rgba(0,0,0,0.6)';
-      ctx.fillRect(bx, 96, w, 15);
-      this.text(ctx, label, bx + 5, 104, 10, col, 'left', 700, FONT_MONO);
-      bx += w + 4;
-    }
+    if (p.frenzy > 0) bx = this.buffTag(ctx, bx, Lang.t('hud.frenzy', { n: p.frenzy * 2 }), '#ff3b6b');
+    if (p.adrenalT > 0) bx = this.buffTag(ctx, bx, Lang.t('hud.adrenal'), '#ff8a3d');
+    if (p.critT > 0) bx = this.buffTag(ctx, bx, Lang.t('hud.crit'), '#ff3df2');
+    if (p.naniteBuffT > 0) bx = this.buffTag(ctx, bx, Lang.t('hud.nanites'), '#5dff9a');
+    if (g.chronoT > 0) bx = this.buffTag(ctx, bx, Lang.t('hud.timeSlow'), '#7aa8ff');
+    if (p.revives > 0) this.buffTag(ctx, bx, Lang.t('hud.reboot'), '#5dff9a');
 
     // timer and objective
     const d = DISTRICTS[run.district];
@@ -1189,6 +1251,7 @@ const UI = {
     this.drawBanners(ctx, g);
     this.drawHints(ctx, g);
     this.drawBossIntro(ctx, g);
+    this.hudText = false;
   },
 
   cooldownBox(ctx, x, y, s, icon, frac, usable, key, color) {
@@ -1199,10 +1262,6 @@ const UI = {
     ctx.globalAlpha = 1;
     if (frac > 0) {
       ctx.fillStyle = 'rgba(0,0,0,0.6)';
-      ctx.beginPath();
-      ctx.moveTo(x + s / 2, y + s / 2);
-      ctx.arc(x + s / 2, y + s / 2, s * 0.72, -Math.PI / 2, -Math.PI / 2 + TAU * U.clamp(frac, 0, 1));
-      ctx.closePath();
       ctx.save();
       ctx.beginPath();
       ctx.rect(x, y, s, s);
@@ -1217,8 +1276,7 @@ const UI = {
     ctx.strokeStyle = frac <= 0 && usable ? color : 'rgba(140,160,200,0.35)';
     ctx.lineWidth = frac <= 0 && usable ? 2.5 : 1.5;
     ctx.strokeRect(x + 1, y + 1, s - 2, s - 2);
-    ctx.font = '800 10px ' + FONT_MONO;
-    const kw = ctx.measureText(key).width + 8;
+    const kw = this.textSprite(ctx, key, 10, '#ffffff', 800, FONT_MONO).w + 8;
     ctx.fillStyle = 'rgba(0,0,0,0.85)';
     ctx.fillRect(x + s / 2 - kw / 2, y + s - 8, kw, 15);
     this.text(ctx, key, x + s / 2, y + s, 10, '#ffffff', 'center', 800, FONT_MONO);
@@ -1226,15 +1284,18 @@ const UI = {
 
   drawIndicators(ctx, g) {
     const cam = g.cam;
-    const targets = [];
+    // flat x, y, colour triples in an array reused every frame
+    const tg = this.indicatorPts;
+    tg.length = 0;
     for (const e of Enemies.list) {
       if (e.dead) continue;
-      if (e.elite) targets.push([e.x, e.y, '#ffc83d']);
-      else if (e.isBoss) targets.push([e.x, e.y, e.def.color]);
+      if (e.elite) tg.push(e.x, e.y, '#ffc83d');
+      else if (e.isBoss) tg.push(e.x, e.y, e.def.color);
     }
-    if (g.portal) targets.push([g.portal.x, g.portal.y, '#29e7ff']);
-    for (const k of g.pickups) if (k.type === 'chest') targets.push([k.x, k.y, '#ffb627']);
-    for (const [tx, ty, col] of targets) {
+    if (g.portal) tg.push(g.portal.x, g.portal.y, '#29e7ff');
+    for (const k of g.pickups) if (k.type === 'chest') tg.push(k.x, k.y, '#ffb627');
+    for (let i = 0; i < tg.length; i += 3) {
+      const tx = tg[i], ty = tg[i + 1], col = tg[i + 2];
       const sx = tx - cam.x + VIEW_W / 2, sy = ty - cam.y + VIEW_H / 2;
       if (sx > 30 && sx < VIEW_W - 30 && sy > 30 && sy < VIEW_H - 30) continue;
       const a = Math.atan2(sy - VIEW_H / 2, sx - VIEW_W / 2);
