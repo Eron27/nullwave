@@ -32,7 +32,7 @@ const Game = {
   pendingAnomaly: false,
   refreshHz: 0,
   refreshMs: 0,
-  cam: { x: 0, y: 0, trauma: 0, sx: 0, sy: 0 },
+  cam: { x: 0, y: 0, trauma: 0, sx: 0, sy: 0, lag: 0 },
   view: { x0: 0, y0: 0, x1: VIEW_W, y1: VIEW_H },
   mouseWorld: { x: 0, y: 0 },
   grid: new SpatialGrid(100),
@@ -1873,6 +1873,8 @@ const Game = {
     }
     c.x = U.damp(c.x, tx, 8, dt);
     c.y = U.damp(c.y, ty, 8, dt);
+    // how far the camera trails its goal, before the edge clamp. the aim uses it to tell a cursor offset from lag
+    c.lag = Math.hypot(c.x - tx, c.y - ty);
     const m = 140;
     c.x = U.clamp(c.x, VIEW_W / 2 - m, World.size - VIEW_W / 2 + m);
     c.y = U.clamp(c.y, VIEW_H / 2 - m, World.size - VIEW_H / 2 + m);

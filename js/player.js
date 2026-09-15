@@ -5,6 +5,8 @@
 const PLAYER_FX_FPS = 60;
 // shared key lists so polling movement allocates nothing per frame
 const PLAYER_KEYS = { left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'] };
+// a cursor closer to the player than this keeps the last aim, see update()
+const AIM_DEADZONE = 36;
 
 class Player {
   constructor(charId) {
@@ -138,7 +140,12 @@ class Player {
   update(dt, g) {
     if (this.dead) return;
     const s = this.stats;
-    this.aim = Math.atan2(g.mouseWorld.y - this.y, g.mouseWorld.x - this.x);
+    // the cursor has to sit clearly away from the player to steer. the camera trails a moving player, so a cursor parked
+    // on the player pointed behind every step, and walking small circles sprayed every direction without aiming.
+    // beyond twice the camera lag, the lag can pull the aim by at most 30 degrees
+    const ax = g.mouseWorld.x - this.x, ay = g.mouseWorld.y - this.y;
+    const dead = Math.max(AIM_DEADZONE, 2 * g.cam.lag);
+    if (ax * ax + ay * ay > dead * dead) this.aim = Math.atan2(ay, ax);
 
     this.invuln = Math.max(0, this.invuln - dt);
     this.hurtT = Math.max(0, this.hurtT - dt);
