@@ -892,7 +892,7 @@ const UI = {
     rr.disabled = rerolls <= 0;
     const isAnomaly = this.levelCards.length && this.levelCards[0].type === 'anomaly';
     rr.style.display = !isAnomaly && Progression.meta('reroll') > 0 ? '' : 'none';
-    el.querySelector('.lvl-hint').textContent = Lang.t('lvl.hint', { n: this.levelCards.length }) + (Progression.meta('reroll') ? Lang.t('lvl.hintReroll') : '');
+    el.querySelector('.lvl-hint').textContent = Lang.t('lvl.hint', { n: this.levelCards.length }) + (!isAnomaly && Progression.meta('reroll') ? Lang.t('lvl.hintReroll') : '');
   },
 
   levelupKeys() {
@@ -927,6 +927,14 @@ const UI = {
     name.style.color = to.pal.edge;
     name.style.textShadow = '0 0 24px ' + to.pal.edge;
     el.querySelector('.tr-tag').textContent = to.tagline;
+    // every later district heals on entry and opens with an anomaly pick, which the player should know beforehand
+    let next = el.querySelector('.tr-next');
+    if (!next) {
+      next = document.createElement('div');
+      next.className = 'tr-next';
+      el.querySelector('.tr-tag').after(next);
+    }
+    next.textContent = Lang.t('tr.next');
   },
 
   finishTransition() {

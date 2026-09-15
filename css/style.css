@@ -1070,5 +1070,7 @@ input[type='range']::-moz-range-thumb {
 
 .seg.wrap { flex-wrap: wrap; }
 
+.tr-next { margin-top: 14px; font-size: 13px; letter-spacing: 1px; color: #9fb6cc; }
+
 /* low effect tiers skip the blur, the game canvas behind it would have to be blurred again every frame */
 body.no-blur .screen.overlay { backdrop-filter: none; }

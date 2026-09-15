@@ -126,6 +126,9 @@ const Anomalies = {
       desc: '<b class="c-danger">' + Lang.t('anom.' + d.id + '.cost') + '</b><br>' + Lang.t('anom.' + d.id + '.boon'),
       tag: Lang.t('anom.tag'),
       badge: '',
+      // anomalies have no rarity, the card head says what it is
+      rarityName: Lang.t('card.anomalyRarity'),
+      rarityColor: d.color,
     };
   },
 };

@@ -2009,6 +2009,8 @@ const Game = {
 
   reroll() {
     if (this.state !== 'levelup' || !this.run || this.run.rerolls <= 0 || UI.picked || !UI.levelCards) return;
+    // anomalies are a forced pick; R used to turn them into ordinary upgrade cards
+    if (UI.levelCards[0] && UI.levelCards[0].type === 'anomaly') return;
     this.run.rerolls--;
     UI.levelCards = Upgrades.roll(this.player, this, UI.levelCards.length, UI.levelInfo.chest ? 'rare' : null);
     UI.levelOpenedAt = performance.now() - 150;
