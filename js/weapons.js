@@ -9,7 +9,7 @@ const WEAPON_DEFS = {
     levels: [
       { text: '+5 damage.', dmg: 5 },
       { text: '+1 projectile.', count: 1 },
-      { text: 'Fires 25% faster.', cdMult: 0.75 },
+      { text: 'Fires 33% faster.', cdMult: 0.75 },
       { text: '+1 pierce and +6 damage.', pierce: 1, dmg: 6 },
     ],
     evo: { req: 'cycler', name: 'Nova Repeater', desc: 'Fires 3-round bursts of seeking novas that detonate on impact.' },
@@ -20,7 +20,7 @@ const WEAPON_DEFS = {
     base: { dmg: 6, cd: 0.1, speed: 1080, count: 1, spread: 0.08, jitter: 0.07, pierce: 0, size: 4, life: 0.65, kb: 45 },
     levels: [
       { text: '+2 damage.', dmg: 2 },
-      { text: 'Fires 15% faster.', cdMult: 0.85 },
+      { text: 'Fires 18% faster.', cdMult: 0.85 },
       { text: '+1 projectile.', count: 1 },
       { text: '+1 pierce and +3 damage.', pierce: 1, dmg: 3 },
     ],
@@ -33,7 +33,7 @@ const WEAPON_DEFS = {
     levels: [
       { text: '+2 pellets.', count: 2 },
       { text: '+4 damage per pellet.', dmg: 4 },
-      { text: 'Fires 20% faster.', cdMult: 0.8 },
+      { text: 'Fires 25% faster.', cdMult: 0.8 },
       { text: '+1 pierce and +2 pellets.', pierce: 1, count: 2 },
     ],
     evo: { req: 'multishot', name: 'Nova Scatter', desc: 'Piercing pellets that burst into plasma explosions.' },
@@ -44,7 +44,7 @@ const WEAPON_DEFS = {
     base: { dmg: 110, cd: 1.7, range: 1500, width: 16, kb: 420 },
     levels: [
       { text: '+50 damage.', dmg: 50 },
-      { text: 'Fires 20% faster.', cdMult: 0.8 },
+      { text: 'Fires 25% faster.', cdMult: 0.8 },
       { text: '+60% beam width.', widthMult: 1.6 },
       { text: '+90 damage.', dmg: 90 },
     ],
@@ -57,7 +57,7 @@ const WEAPON_DEFS = {
     levels: [
       { text: '+2 chain jumps.', chains: 2 },
       { text: '+8 damage.', dmg: 8 },
-      { text: 'Fires 20% faster.', cdMult: 0.8 },
+      { text: 'Fires 25% faster.', cdMult: 0.8 },
       { text: '+3 chain jumps and +6 damage.', chains: 3, dmg: 6 },
     ],
     evo: { req: 'static', name: 'Tesla Tempest', desc: 'Every jump forks into a second arc. Shocked enemies take +30% damage.' },
@@ -81,8 +81,8 @@ const WEAPON_DEFS = {
     levels: [
       { text: '+1 drone.', count: 1 },
       { text: '+4 damage.', dmg: 4 },
-      { text: 'Drones fire 25% faster.', cdMult: 0.75 },
-      { text: '+1 drone and shots pierce.', count: 1, pierce: 1 },
+      { text: 'Drones fire 33% faster.', cdMult: 0.75 },
+      { text: '+1 drone and shots pierce 1 enemy.', count: 1, pierce: 1 },
     ],
     evo: { req: 'combatdrone', name: 'Hive Fleet', desc: 'Drones launch seeking micro-missiles that explode on impact.' },
   },
@@ -93,7 +93,7 @@ const WEAPON_DEFS = {
     levels: [
       { text: '+25% radius.', radiusMult: 1.25 },
       { text: '+4 tick damage and +40 collapse damage.', dmg: 4, burst: 40 },
-      { text: 'Recharges 20% faster.', cdMult: 0.8 },
+      { text: 'Recharges 25% faster.', cdMult: 0.8 },
       { text: '+1 black hole.', count: 1 },
     ],
     evo: { req: 'gravity', name: 'Event Horizon', desc: 'Massive, long-lasting singularities. Enemies destroyed inside them explode.' },

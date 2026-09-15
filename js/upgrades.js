@@ -6,7 +6,7 @@ const UPGRADE_DEFS = {
   power: { name: 'Power Cells', rarity: 'common', cat: 'Damage', icon: 'dmg', max: 6, desc: '+12% damage.' },
   cycler: { name: 'Rapid Cycler', rarity: 'common', cat: 'Attack Speed', icon: 'atk', max: 6, desc: '+10% attack speed.' },
   servo: { name: 'Servo Boost', rarity: 'common', cat: 'Mobility', icon: 'speed', max: 4, desc: '+8% movement speed.' },
-  plating: { name: 'Reinforced Plating', rarity: 'common', cat: 'Defense', icon: 'hp', max: 6, desc: '+20 max HP and repair 20 HP.', onPick: (p) => p.heal(20) },
+  plating: { name: 'Reinforced Plating', rarity: 'common', cat: 'Defense', icon: 'hp', max: 6, desc: '+20 max HP and heal 40 HP.', onPick: (p) => p.heal(20) },
   magnet: { name: 'Magnetic Coil', rarity: 'common', cat: 'Utility', icon: 'magnet', max: 3, desc: '+30% pickup radius.' },
   lens: { name: 'Targeting Lens', rarity: 'common', cat: 'Critical', icon: 'crit', max: 5, desc: '+5% critical hit chance.' },
   repair: {
@@ -66,7 +66,7 @@ const UPGRADE_DEFS = {
 const OVERDRIVE_DEFS = {
   odPower: { base: 'power', name: 'Power Cells – Overdrive', rarity: 'rare', cat: 'Overdrive', icon: 'dmg', max: 999, repeatable: true, overdrive: true, desc: '+8% damage. Can be taken as often as you like.' },
   odCycler: { base: 'cycler', name: 'Rapid Cycler – Overdrive', rarity: 'rare', cat: 'Overdrive', icon: 'atk', max: 999, repeatable: true, overdrive: true, desc: '+6% attack speed. Can be taken as often as you like.' },
-  odPlating: { base: 'plating', name: 'Reinforced Plating – Overdrive', rarity: 'rare', cat: 'Overdrive', icon: 'hp', max: 999, repeatable: true, overdrive: true, desc: '+15 max HP and repair 15 HP.', onPick: (p) => p.heal(15) },
+  odPlating: { base: 'plating', name: 'Reinforced Plating – Overdrive', rarity: 'rare', cat: 'Overdrive', icon: 'hp', max: 999, repeatable: true, overdrive: true, desc: '+15 max HP and heal 30 HP. Can be taken as often as you like.', onPick: (p) => p.heal(15) },
   odServo: { base: 'servo', name: 'Servo Boost – Overdrive', rarity: 'rare', cat: 'Overdrive', icon: 'speed', max: 999, repeatable: true, overdrive: true, desc: '+4% movement speed.' },
   odLens: { base: 'lens', name: 'Targeting Lens – Overdrive', rarity: 'rare', cat: 'Overdrive', icon: 'crit', max: 999, repeatable: true, overdrive: true, desc: '+3% critical chance and +10% critical damage.' },
 };
@@ -85,7 +85,7 @@ const MASTERY_DEFS = {
   m_capacitor: { base: 'capacitor', name: 'Mastery: Dash Capacitor', icon: 'dash', desc: '-35% dash cooldown.' },
   m_kinetic: { base: 'kinetic', name: 'Mastery: Penetrators', icon: 'pierce', desc: 'Projectiles pierce 2 more enemies.' },
   m_multishot: { base: 'multishot', name: 'Mastery: Multishot', icon: 'multi', desc: '+2 projectiles, blades, drones and arc jumps, +40% railgun damage.' },
-  m_magnet: { base: 'magnet', name: 'Mastery: Magnetic Coil', icon: 'magnet', desc: 'Double pickup radius.' },
+  m_magnet: { base: 'magnet', name: 'Mastery: Magnetic Coil', icon: 'magnet', desc: '+100% base pickup radius.' },
   m_regen: { base: 'regen', name: 'Mastery: Auto-Repair', icon: 'heal', desc: 'Regenerate 3 more HP per second.' },
   m_scavenger: { base: 'scavenger', name: 'Mastery: Data Scavenger', icon: 'xp', desc: '+30% experience.' },
   m_static: { base: 'static', name: 'Mastery: Static Field', icon: 'shock', desc: 'Your static field is 60% larger and deals double damage.' },
