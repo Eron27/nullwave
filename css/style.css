@@ -86,6 +86,12 @@ b { font-weight: 700; }
   pointer-events: auto;
 }
 
+/* hidden screens keep their elements, so their endless animations are held instead of ticking behind the game */
+.screen:not(.active),
+.screen:not(.active) *,
+.screen:not(.active) *::before,
+.screen:not(.active) *::after { animation-play-state: paused !important; }
+
 .screen.active > * { animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 
 @keyframes rise {
@@ -102,7 +108,6 @@ b { font-weight: 700; }
   align-items: center;
   justify-content: center;
   background: rgba(2, 3, 10, 0.74);
-  backdrop-filter: blur(4px);
 }
 
 /* ---------- title ---------- */
@@ -776,9 +781,10 @@ input[type='range']::-moz-range-thumb {
   animation: pulseTitle 1.6s ease-in-out infinite;
 }
 
+/* opacity runs on the compositor, an animated text-shadow repainted the blurred title on every frame */
 @keyframes pulseTitle {
-  0%, 100% { text-shadow: 0 0 20px var(--cyan), 0 0 50px rgba(41, 231, 255, 0.4); }
-  50% { text-shadow: 0 0 34px var(--cyan), 0 0 90px rgba(41, 231, 255, 0.7); }
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.8; }
 }
 
 .lvl-sub { margin-top: 6px; font-family: var(--mono); font-size: 14px; letter-spacing: 3px; color: var(--muted); }
@@ -1073,4 +1079,3 @@ input[type='range']::-moz-range-thumb {
 .tr-next { margin-top: 14px; font-size: 13px; letter-spacing: 1px; color: #9fb6cc; }
 
 /* low effect tiers skip the blur, the game canvas behind it would have to be blurred again every frame */
-body.no-blur .screen.overlay { backdrop-filter: none; }

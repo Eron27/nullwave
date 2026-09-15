@@ -107,8 +107,9 @@ const Game = {
       this.resizeTimer = setTimeout(() => this.resize(), 150);
     });
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) return;
+      if (!document.hidden) { AudioSys.wake(); return; }
       this.pause();
+      AudioSys.sleep();
       this.saveRunSnapshot();
       this.savePerf();
     });
@@ -149,27 +150,35 @@ const Game = {
   // AUTO starts where the last session settled, a fixed choice uses its tier for effects and resolution
   startQuality() {
     const s = SaveSystem.data.settings, perf = SaveSystem.data.perf;
-    this.qualityKey = s.qualityMode + s.qualityTier;
+    this.qualityKey = s.qualityMode + s.qualityTier + s.powerSaver;
     if (s.qualityMode === 'fixed') {
       this.tier = this.resTier = s.qualityTier;
       return;
     }
-    const saved = perf.t >= 0 && perf.r >= 0;
-    this.tier = Math.min(saved ? perf.t : 4, s.qualityTier);
-    this.resTier = Math.min(saved ? perf.r : s.qualityTier, s.qualityTier);
+    const saved = perf.t >= 0 && perf.r >= 0, ceil = this.autoCeiling();
+    this.tier = Math.min(saved ? perf.t : 4, ceil);
+    this.resTier = Math.min(saved ? perf.r : ceil, ceil);
+  },
+
+  // AUTO climbs as long as frames have headroom, but it only sees the CPU side of a frame. energy saving stops it
+  // one tier short of the top, where the last step buys particles nobody can count and a lot of GPU fill
+  autoCeiling() {
+    const s = SaveSystem.data.settings;
+    return s.powerSaver ? Math.min(s.qualityTier, POWER_SAVE.tier) : s.qualityTier;
   },
 
   applyQualityMode() {
     const s = SaveSystem.data.settings;
-    const key = s.qualityMode + s.qualityTier;
+    const key = s.qualityMode + s.qualityTier + s.powerSaver;
     if (key === this.qualityKey) return;
     this.qualityKey = key;
     Governor.clear();
     if (s.qualityMode === 'fixed') {
       this.tier = this.resTier = s.qualityTier;
     } else {
-      this.tier = Math.min(this.tier, s.qualityTier);
-      this.resTier = Math.min(this.resTier, s.qualityTier);
+      const ceil = this.autoCeiling();
+      this.tier = Math.min(this.tier, ceil);
+      this.resTier = Math.min(this.resTier, ceil);
     }
     // older builds only read the three step setting
     s.particles = s.qualityMode === 'auto' ? 'auto' : QUALITY_LEGACY[s.qualityTier];
@@ -195,7 +204,6 @@ const Game = {
     FloatText.max = fx.texts;
     const sc = document.getElementById('scanlines');
     if (sc) sc.hidden = !fx.scanlines;
-    document.body.classList.toggle('no-blur', !fx.blur);
     this.redraw = true;
   },
 
@@ -208,7 +216,8 @@ const Game = {
     SaveSystem.save();
   },
 
-  // brightness, contrast and colour ride on the compositor, so they cost nothing per frame
+  // brightness, contrast and colour ride on the compositor as a css filter. that is an extra pass over the canvas on
+  // every frame it changes, so neutral values leave the filter off entirely
   applyDisplay(s) {
     Glow.setStrength(s.bloom);
     if (this.canvas) {
@@ -249,7 +258,18 @@ const Game = {
     // a chosen resolution wins over the tier cap
     if (res !== 'auto') return Math.max(320, Math.round(Number(res) / 2) * 2);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    return Math.max(320, Math.min(Math.round(this.cssW * dpr), QUALITY_TIERS[r].width));
+    let w = Math.min(Math.round(this.cssW * dpr), QUALITY_TIERS[r].width);
+    // energy saving: beyond about 1.5 canvas pixels per css pixel the picture barely sharpens, but every pass fills more
+    if (SaveSystem.data.settings.powerSaver) w = Math.min(w, POWER_SAVE.width, Math.round(this.cssW * POWER_SAVE.dpr));
+    return Math.max(320, w);
+  },
+
+  // energy saving: menus and still pictures do not need the display rate, and a window in the background even less
+  calmFps() {
+    if (!SaveSystem.data.settings.powerSaver) return 0;
+    const st = this.state;
+    if (st !== 'menu' && !((st === 'paused' || st === 'levelup' || st === 'results') && this.frozen === st)) return 0;
+    return document.hasFocus() ? POWER_SAVE.calmFps : POWER_SAVE.awayFps;
   },
 
   // only touches the canvas when its size really changes, a reallocation is a visible hitch
@@ -289,9 +309,10 @@ const Game = {
     // frames follow an ideal schedule, so a limit the display cannot divide still averages out exactly;
     // half a display frame of slack absorbs timestamp jitter. AUTO's half rate lock uses the same schedule.
     const limit = SaveSystem.data.settings.fpsLimit | 0;
+    const calm = this.calmFps();
     let late;
-    if (limit > 0 || Governor.pace > 1) {
-      const interval = Math.max(limit > 0 ? 1000 / limit : 0, V * Governor.pace);
+    if (limit > 0 || Governor.pace > 1 || calm > 0) {
+      const interval = Math.max(limit > 0 ? 1000 / limit : 0, V * Governor.pace, calm > 0 ? 1000 / calm : 0);
       if (ts < this.nextDraw - V * 0.5) {
         requestAnimationFrame((t) => this.loop(t));
         return;
@@ -680,10 +701,14 @@ const Game = {
     this.saveRunSnapshot();
     UI.show('pause');
     AudioSys.duck(true);
+    // a long pause lets the audio device rest, resuming wakes it through the volume update
+    clearTimeout(this.sleepTimer);
+    this.sleepTimer = setTimeout(() => { if (this.state === 'paused') AudioSys.sleep(); }, 20000);
   },
 
   resume() {
     if (this.state !== 'paused') return;
+    clearTimeout(this.sleepTimer);
     UI.hideAll();
     this.state = 'playing';
     AudioSys.duck(false);
@@ -832,10 +857,11 @@ const Game = {
     const hz = U.clamp(Number(q.get('hz')) || 120, 30, 360);
     const frames = U.clamp(Number(q.get('frames')) || 480, 60, 5000);
     const s = SaveSystem.data.settings;
-    const mode = s.qualityMode, tierSetting = s.qualityTier;
-    // a fixed tier keeps AUTO from changing the scene while it is measured
+    const mode = s.qualityMode, tierSetting = s.qualityTier, saver = s.powerSaver;
+    // a fixed tier keeps AUTO from changing the scene while it is measured, and energy saving would cap its resolution
     const forced = Number(q.get('tier'));
     s.qualityMode = 'fixed';
+    s.powerSaver = false;
     s.qualityTier = q.get('tier') !== null && forced >= 0 && forced <= 6 ? Math.round(forced) : 6;
     this.applySettings();
     const raf = () => new Promise(r => requestAnimationFrame(r));
@@ -919,6 +945,7 @@ const Game = {
       this.openAnomaly = real.anomaly;
       s.qualityMode = mode;
       s.qualityTier = tierSetting;
+      s.powerSaver = saver;
       this.applySettings();
       this.resize();
     }
@@ -2042,6 +2069,13 @@ const Game = {
       return;
     }
     this.renderGame(ctx);
+    // the picture behind pause, cards and results is blurred once here, a backdrop filter redid it on every composite
+    if (still && this.fx.blur && 'filter' in ctx) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.filter = 'blur(' + ((4 * this.canvas.width) / this.cssW).toFixed(1) + 'px)';
+      ctx.drawImage(this.canvas, 0, 0);
+      ctx.filter = 'none';
+    }
   },
 
   renderGame(ctx) {

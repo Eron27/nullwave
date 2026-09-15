@@ -14,6 +14,11 @@ const QUALITY_TIERS = [
   { width: 2560, particles: 1, pool: 3000, texts: 110, shadows: true, glitch: true, glitchBands: 3, vignette: true, scanlines: true, blur: true, bolts: 60, beams: 1e9 },
 ];
 
+// energy saving, on by default. a frame that fits its budget still costs power, and AUTO only sees the CPU half of it,
+// so on a fast machine it would fill 2560 px wide pictures forever. width and dpr cap the render resolution,
+// tier is where AUTO stops climbing, calmFps paces menus and still pictures, awayFps a window in the background
+const POWER_SAVE = { width: 1920, dpr: 1.5, tier: 5, calmFps: 30, awayFps: 8 };
+
 // the three step names older code and older builds understand
 const QUALITY_LEGACY = ['low', 'low', 'low', 'medium', 'medium', 'high', 'high'];
 
@@ -240,7 +245,7 @@ const Governor = {
 
   up(now, g) {
     const s = this.steps[this.steps.length - 1];
-    const ceiling = SaveSystem.data.settings.qualityTier;
+    const ceiling = g.autoCeiling();
     const autoRes = SaveSystem.data.settings.resolution === 'auto';
     if (s && s.kind === 'pace') {
       if (now - this.pacedAt < 30000) return false;

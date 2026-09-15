@@ -428,7 +428,7 @@ const UI = {
         break;
       case 'reset-graphics': {
         const d = SaveSystem.defaults().settings;
-        for (const k of ['brightness', 'contrast', 'saturation', 'bloom', 'vignette', 'scanlines', 'flashes', 'resolution', 'shake', 'qualityMode', 'qualityTier']) s.settings[k] = d[k];
+        for (const k of ['brightness', 'contrast', 'saturation', 'bloom', 'vignette', 'scanlines', 'flashes', 'resolution', 'shake', 'qualityMode', 'qualityTier', 'powerSaver']) s.settings[k] = d[k];
         SaveSystem.save();
         Game.applySettings();
         this.build_settings();

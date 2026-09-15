@@ -1,6 +1,12 @@
 'use strict';
 // procedural sound effects and generative music, no audio files needed
 
+// sound effects per second the shared budget allows, and how many may burst at once
+const VOICE_RATE = 45;
+const VOICE_BURST = 24;
+const SFX_PRIO = new Set(['levelup', 'select', 'uiHover', 'uiClick', 'uiBack', 'uiError', 'purchase', 'bossIntro', 'playerHurt', 'shieldBreak',
+  'laserWarn', 'sniperAim', 'revive', 'warning', 'alarm', 'portal', 'phase', 'bossDeath', 'gameOver', 'victory', 'chest', 'ability']);
+
 const AudioSys = {
   ctx: null,
   master: null,
@@ -10,6 +16,8 @@ const AudioSys = {
   vol: { master: 0.8, music: 0.5, sfx: 0.8 },
   lastPlayed: Object.create(null),
   ducked: false,
+  tokens: VOICE_BURST,
+  tokenT: 0,
 
   init() {
     if (this.ctx) return true;
@@ -40,8 +48,27 @@ const AudioSys = {
 
   unlock() {
     if (!this.init()) return;
-    if (this.ctx.state === 'suspended') this.ctx.resume();
-    if (Music.wanted && !Music.timer) Music.start();
+    this.wake();
+  },
+
+  // with nothing audible the context is suspended, so the audio thread and the sound device can rest
+  silent() {
+    return this.vol.master <= 0 || (this.vol.music <= 0 && this.vol.sfx <= 0);
+  },
+
+  sleep() {
+    if (this.ctx && this.ctx.state === 'running') this.ctx.suspend();
+  },
+
+  wake() {
+    const c = this.ctx;
+    if (!c || document.hidden || this.silent()) return;
+    // the music scheduler stops itself on a suspended context, so it restarts once the context really runs
+    const go = () => { if (Music.wanted && !Music.timer) Music.start(); };
+    if (c.state !== 'running') {
+      const p = c.resume();
+      if (p && p.then) p.then(go, () => {});
+    } else go();
   },
 
   setVolumes(v) {
@@ -55,6 +82,8 @@ const AudioSys = {
     this.master.gain.setTargetAtTime(this.vol.master, t, 0.02);
     this.sfxBus.gain.setTargetAtTime(this.vol.sfx * 0.9, t, 0.02);
     this.musicBus.gain.setTargetAtTime(this.vol.music * 0.5 * (this.ducked ? 0.35 : 1), t, 0.12);
+    if (this.silent()) this.sleep();
+    else this.wake();
   },
 
   duck(on) {
@@ -124,6 +153,14 @@ const AudioSys = {
     const gap = def.gap === undefined ? 0.02 : def.gap;
     const last = this.lastPlayed[name];
     if (last !== undefined && now - last < gap) return;
+    // one budget for all effects: a dense fight asked for about a thousand audio nodes a second, far past what anyone
+    // can hear apart. warnings, menus and big moments always play
+    if (!SFX_PRIO.has(name)) {
+      this.tokens = Math.min(VOICE_BURST, this.tokens + (now - this.tokenT) * VOICE_RATE);
+      this.tokenT = now;
+      if (this.tokens < 1) return;
+      this.tokens--;
+    }
     this.lastPlayed[name] = now;
     try { def.fn(this, opts || {}); } catch (e) { /* ignore audio glitches */ }
   },
@@ -397,7 +434,8 @@ const Music = {
     const c = AudioSys.ctx;
     if (!c || this.timer) return;
     this.nextTime = c.currentTime + 0.1;
-    this.timer = setInterval(() => this.tick(), 25);
+    // 50 ms wakeups with 200 ms of lookahead, a 25 ms timer kept the CPU from ever settling
+    this.timer = setInterval(() => this.tick(), 50);
   },
 
   stop() {
@@ -424,14 +462,15 @@ const Music = {
 
   tick() {
     const c = AudioSys.ctx;
-    if (!c || c.state !== 'running') return;
-    if (this.nextTime < c.currentTime - 0.2) this.nextTime = c.currentTime + 0.05;
-    if (AudioSys.vol.music <= 0 || AudioSys.vol.master <= 0) {
-      this.nextTime = c.currentTime + 0.05;
+    // a suspended or muted context needs no scheduler, AudioSys.wake() starts it again
+    if (!c || c.state !== 'running' || AudioSys.vol.music <= 0 || AudioSys.vol.master <= 0) {
+      clearInterval(this.timer);
+      this.timer = null;
       return;
     }
+    if (this.nextTime < c.currentTime - 0.2) this.nextTime = c.currentTime + 0.05;
     let guard = 0;
-    while (this.nextTime < c.currentTime + 0.12 && guard++ < 16) {
+    while (this.nextTime < c.currentTime + 0.2 && guard++ < 16) {
       this.schedule(this.step, this.nextTime);
       this.nextTime += 60 / this.moods[this.mood].bpm / 4;
       this.step++;

@@ -41,6 +41,7 @@ const SaveSystem = {
         flashes: 1,
         resolution: 'auto',
         fpsLimit: 0,
+        powerSaver: true,
         aspect: '16:9',
         language: '',
       },
@@ -166,6 +167,7 @@ const SaveSystem = {
     pf.hz = num(pf.hz, 0, 1000, 0);
     // 0 is unlimited, anything else is a cap in whole frames the slider can reach
     s.fpsLimit = s.fpsLimit === 0 ? 0 : Math.round(num(s.fpsLimit, 30, 360, 0));
+    s.powerSaver = s.powerSaver !== false;
     if (!['16:9', '21:9', 'auto'].includes(s.aspect)) s.aspect = '16:9';
     if (!['', 'de', 'en'].includes(s.language)) s.language = '';
     // every graphics slider is a multiplier: 1 is the default, 0 is off, 2 is double
