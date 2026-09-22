@@ -26,6 +26,7 @@ Arbeitsgrundlage für Claude-Code-Sessions. Spieleranleitung und Feature-Liste s
 - Legacy-Migration von `neonAbyssLastSignal.*` und Import-Codes mit Präfix `NA1-` (`app: 'nullwave' | 'neonAbyss'`) bleiben lesbar.
 - **Script-Reihenfolge in `index.html` ist die Abhängigkeitsreihenfolge.** Neue Datei → neues `<script>` an der richtigen Stelle.
 - Englisch ist Quellsprache im Code und in `index.html`, Deutsch lebt ausschließlich in `js/i18n.js`.
+- **Content Security Policy** im `<head>` von `index.html`: nur eigene Dateien (`'self'` plus `file:` für den Doppelklick-Start), Bilder zusätzlich als `data:` (Canvas-Icons), Styles auch inline (`style="…"`). Keine Inline-Scripts, keine `on…=`-Handler, kein `eval`/`new Function`, keine Anfragen an fremde Seiten. Neue Ressourcenarten (Fonts, Audio-Dateien, Worker) brauchen eine Anpassung der CSP.
 - Bestehende Performance-Mechanismen (Qualitätsstufen, AUTO-Governor, Power Saver standardmäßig an, `*_FX_FPS = 60`, Pools, gedeckelte Caches) nicht entfernen oder umgehen, ohne vorher/nachher zu benchmarken.
 
 ## Coding Standards
@@ -122,7 +123,6 @@ Arbeitsgrundlage für Claude-Code-Sessions. Spieleranleitung und Feature-Liste s
 - Upgrade-Zahlen an mehreren Stellen: Text (`upgrades.js`, `DATA_DE`), Wirkung (`Player.recalc`, Procs in `damageEnemy`/`killEnemy`, `onPick`), READMEs. `tests/cards.test.js` prüft nur die `recalc`-Werte und die Anomalie-Boni. Splash-Zeilen zitieren Balancing-Zahlen.
 - Gameplay nutzt `Math.random` direkt; nur die Kartengenerierung ist geseedet (Tests setzen `Math.random` im vm-Kontext).
 - `Lang.applyData` schreibt Übersetzungen in die Datentabellen anderer Module.
-- Keine CSP: sollte `file://` in Chrome, Firefox und Safari erst getestet werden.
 - graphify-AST sieht keine Methoden in Objektliteralen und keine dateiübergreifenden Aufrufe (braucht eine ergänzende Extraktion).
 
 ## Performance (kein akutes Problem)
@@ -164,9 +164,9 @@ Gemessen bei 1080p, höchster Stufe: CPU p50 1,3–2,1 ms pro Bild in allen Bezi
 # Zukünftige Planung
 
 ## Nächste Schritte
-1. CSP-Meta-Tag, nachdem `file://` in Chrome, Firefox und Safari getestet ist.
+1. CSP in Firefox testen (`file://` und `http://`); in Chrome und Safari/WebKit geprüft, Firefox war nicht installiert. Prüfen: Spiel startet per Doppelklick, keine „Content Security Policy“-Meldungen in der Konsole.
 
-Erledigt am 2026-09-21/22: Splash-Feature, `jsconfig.json`, Tests + CI, Anomalie-Resume, „Nochmal“-Boni, Import-Verlust und -Härtung, Aufgeben im Sieg, `setPlaying`, Benchmark nur mit `?debug` und mit Bezirk 4/5, Bossname im HUD, Export-Hinweis, HP-Zahlen aus `ENEMY_DEFS`, toter Anomalie-Text, `explode`-Duplikat, Ziel blieb am Kartenrand hängen (Kamera-Nachlauf, `tests/aim.test.js`).
+Erledigt am 2026-09-21/22: Splash-Feature, `jsconfig.json`, Tests + CI, Anomalie-Resume, „Nochmal“-Boni, Import-Verlust und -Härtung, Aufgeben im Sieg, `setPlaying`, Benchmark nur mit `?debug` und mit Bezirk 4/5, Bossname im HUD, Export-Hinweis, HP-Zahlen aus `ENEMY_DEFS`, toter Anomalie-Text, `explode`-Duplikat, Ziel blieb am Kartenrand hängen (Kamera-Nachlauf, `tests/aim.test.js`), Content Security Policy.
 
 ## Mit Auslöser (erst dann umsetzen)
 | Vorhaben | Auslöser |

@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <!-- only the game's own files run: no inline scripts or handlers, no eval, no requests to other sites. file: because
+       browsers read 'self' differently for a page opened from disk; icons are canvas data: urls, styles use style="" -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; img-src 'self' file: data:; style-src 'self' file: 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>NULLWAVE: LAST SIGNAL</title>
   <link rel="icon" href="assets/images/icon.svg" type="image/svg+xml">
