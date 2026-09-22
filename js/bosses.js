@@ -1242,7 +1242,7 @@ class Halo extends BossBase {
     for (let k = 0; k < n; k++) {
       const a = (k / n) * TAU;
       const [x, y] = g.clampPointToArena(this.e.x + Math.cos(a) * 210, this.e.y + Math.sin(a) * 210, 40);
-      const t = Enemies.spawn('turret', x, y, { hpScale: Math.max(1, g.recentDps() * 1.2 / 210) });
+      const t = Enemies.spawn('turret', x, y, { hpScale: Math.max(1, g.recentDps() * 1.2 / ENEMY_DEFS.turret.hp) });
       this.satellites.push(t);
     }
     g.callout(Lang.t('boss.sentries'), '#ffb0f0');

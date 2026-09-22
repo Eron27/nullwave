@@ -1,54 +1,45 @@
 'use strict';
 // district modifiers: each one makes the coming district harder and pays a run-long bonus
 
+// names and card texts live in i18n.js under anom.<id>.name / .cost / .boon
 const ANOMALY_DEFS = {
   overclock: {
     id: 'overclock', icon: 'shock', color: '#ff5a36',
-    name: 'OVERCLOCKED', cost: 'Enemies move 25% faster in this district.', boon: 'Permanently +12% damage.',
     mods: { enemySpeed: 0.25 }, boons: { dmg: 0.12 },
   },
   hardened: {
     id: 'hardened', icon: 'shield', color: '#4da6ff',
-    name: 'HARDENED', cost: 'Enemies have 45% more health in this district.', boon: 'Permanently one extra upgrade choice.',
     mods: { enemyHp: 0.45 }, boons: { choices: 1 },
   },
   brittle: {
     id: 'brittle', icon: 'hp', color: '#ff2e63',
-    name: 'BRITTLE FRAME', cost: 'You take 30% more damage in this district.', boon: 'Permanently +25% experience.',
     mods: { playerDmg: 0.3 }, boons: { xp: 0.25 },
   },
   blackout: {
     id: 'blackout', icon: 'luck', color: '#b84dff',
-    name: 'BLACKOUT', cost: 'Your sensors are dimmed. You see much less of the district.', boon: 'Permanently +40% pickup range and +30% Data Shards.',
     mods: { blackout: 1 }, boons: { pickup: 0.4, shards: 0.3 },
   },
   silence: {
     id: 'silence', icon: 'energy', color: '#8fa6c8',
-    name: 'SIGNAL SILENCE', cost: 'No contract beacons reach you in this district.', boon: 'Immediately gain a level and 45 Data Shards.',
     mods: { noContracts: 1 }, boons: {}, instant: true,
   },
   volatile: {
     id: 'volatile', icon: 'boom', color: '#ffb627',
-    name: 'VOLATILE', cost: 'Destroyed enemies detonate in this district.', boon: 'Permanently +18% area and projectile size.',
     mods: { volatile: 1 }, boons: { area: 0.18 },
   },
   hunted: {
     id: 'hunted', icon: 'skull', color: '#ffe23d',
-    name: 'HUNTED', cost: 'An elite hunter stalks you for the whole district.', boon: 'Permanently +10% attack speed and +5% critical chance.',
     mods: { hunted: 1 }, boons: { atkSpd: 0.1, crit: 0.05 },
   },
   drained: {
     id: 'drained', icon: 'heal', color: '#3dffd8',
-    name: 'DRAINED', cost: 'Your maximum health is reduced by 20% in this district.', boon: 'Permanently +2.5 health regeneration per second.',
     mods: { maxHp: -0.2 }, boons: { regen: 2.5 },
   },
 };
 
 const Anomalies = {
-  offered: null,
 
   reset(run) {
-    this.offered = null;
     if (run) { run.anomaly = null; run.boons = {}; run.anomaliesTaken = []; }
   },
 
@@ -76,7 +67,6 @@ const Anomalies = {
       out.push({ type: 'anomaly', id: pool[k], rarity: 'epic' });
       pool.splice(k, 1);
     }
-    this.offered = out;
     return out;
   },
 
@@ -112,7 +102,8 @@ const Anomalies = {
     const pos = g.spawnPoint(700, 950);
     if (!pos) return;
     const want = Math.max(1500, g.recentDps() * 8);
-    const e = Enemies.spawn('hunter', pos[0], pos[1], { elite: true, hpScale: want / (300 * 3.5) });
+    const h = ENEMY_DEFS.hunter;
+    const e = Enemies.spawn('hunter', pos[0], pos[1], { elite: true, hpScale: want / (h.hp * h.eliteHp) });
     e.stalker = true;
     g.callout(Lang.t('anom.stalker'), '#ffe23d');
   },

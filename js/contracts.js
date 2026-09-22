@@ -213,7 +213,8 @@ const Contracts = {
   setup_hunt(c, g) {
     const pos = g.spawnPoint(560, 780) || [c.x, c.y];
     const want = Math.max(1200, g.recentDps() * 9);
-    const e = Enemies.spawn('hunter', pos[0], pos[1], { elite: true, hpScale: want / (300 * 3.5) });
+    const h = ENEMY_DEFS.hunter;
+    const e = Enemies.spawn('hunter', pos[0], pos[1], { elite: true, hpScale: want / (h.hp * h.eliteHp) });
     e.contractTarget = true;
     c.target = e;
   },
@@ -350,7 +351,7 @@ const Contracts = {
       const pos = g.spawnPoint(400, 860);
       if (!pos) continue;
       const want = Math.max(340, g.recentDps() * 4.5);
-      const e = Enemies.spawn('pylon', pos[0], pos[1], { hpScale: want / 380 });
+      const e = Enemies.spawn('pylon', pos[0], pos[1], { hpScale: want / ENEMY_DEFS.pylon.hp });
       e.contractTarget = true;
       c.pylons.push(e);
     }

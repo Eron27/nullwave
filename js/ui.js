@@ -520,17 +520,20 @@ const UI = {
     this.transferMode = 'export';
     box.focus();
     box.select();
-    let copied = false;
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(code).then(() => this.toast(Lang.t('toast.exportCopied'), 'ok')).catch(() => {});
-        copied = true;
-      }
-    } catch (e) { /* ignore */ }
-    if (!copied) { try { copied = document.execCommand('copy'); } catch (e) { /* ignore */ } }
-    note.textContent = Lang.t(copied ? 'dom.exportDone' : 'dom.exportManual');
     note.classList.remove('warn');
     AudioSys.play('uiClick');
+    // the note says "copied" only once the clipboard said yes; a refusal falls back to execCommand, then to manual
+    const done = (ok) => {
+      note.textContent = Lang.t(ok ? 'dom.exportDone' : 'dom.exportManual');
+      if (ok) this.toast(Lang.t('toast.exportCopied'), 'ok');
+    };
+    const legacy = () => { try { return document.execCommand('copy'); } catch (e) { return false; } };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      note.textContent = '';
+      navigator.clipboard.writeText(code).then(() => done(true), () => { box.select(); done(legacy()); });
+    } else {
+      done(legacy());
+    }
   },
 
   importSave() {
@@ -1235,7 +1238,7 @@ const UI = {
       if (b.hpTrail === undefined) b.hpTrail = b.hp;
       b.hpTrail = b.hpTrail > b.hp ? U.approach(b.hpTrail, b.hp, b.maxHp * 0.3 * g.dt) : b.hp;
       const bw = 820, bxx = (VIEW_W - bw) / 2, byy = 118;
-      this.text(ctx, b.def.name, bxx, byy - 12, 16, b.def.color, 'left', 800, FONT_MONO);
+      this.text(ctx, BOSS_DEFS[b.bossId].name, bxx, byy - 12, 16, b.def.color, 'left', 800, FONT_MONO);
       const phaseTxt = b.boss.phase > 1 ? Lang.t('hud.phase', { n: ['I', 'II', 'III'][b.boss.phase - 1] }) : '';
       this.text(ctx, phaseTxt, bxx + bw, byy - 12, 12, '#ffffff', 'right', 700, FONT_MONO);
       ctx.fillStyle = 'rgba(0,0,0,0.75)';

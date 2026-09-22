@@ -1570,24 +1570,10 @@ const Game = {
 
   explode(x, y, r, dmg, o) {
     o = o || {};
-    const list = this.takeList();
-    this.grid.query(x, y, r, list);
-    // one options object per blast; damageEnemy only reads it while it runs
-    const hit = { source: o.source || 'explosion', explosion: true, gen: o.gen || 0, kb: o.kb === undefined ? 240 : o.kb, dirX: 0, dirY: 0, color: o.color, quiet: true };
-    try {
-      for (let i = 0; i < list.length; i++) {
-        const e = list[i];
-        if (e.dead || e === o.exclude) continue;
-        const rr = r + e.r;
-        if (U.dist2(x, y, e.x, e.y) > rr * rr) continue;
-        const a = Math.atan2(e.y - y, e.x - x);
-        hit.dirX = Math.cos(a);
-        hit.dirY = Math.sin(a);
-        this.damageEnemy(e, dmg, hit);
-      }
-    } finally {
-      this.dropList();
-    }
+    this.damageEnemiesInRadius(x, y, r, dmg, {
+      source: o.source || 'explosion', explosion: true, gen: o.gen || 0, kb: o.kb === undefined ? 240 : o.kb,
+      color: o.color, quiet: true, exclude: o.exclude,
+    });
     const col = o.color || '#ff8a3d';
     if (o.small) {
       Particles.flash(x, y, r, col, 0.14);
