@@ -543,16 +543,16 @@ const Game = {
 
   resumeRun(snap) {
     const sp = snap.player;
-    const charId = CHARACTERS[sp.char] ? sp.char : 'unit07';
+    const charId = Object.hasOwn(CHARACTERS, sp.char) ? sp.char : 'unit07';
     // the run comes first, Player.recalc reads its anomaly and boons
     const run = this.run = this.restoreRunState(charId, snap.run);
     const p = this.player = new Player(charId);
     for (const id in sp.upgrades || {}) {
-      if (UPGRADE_DEFS[id]) p.upgrades[id] = U.clamp(Math.floor(sp.upgrades[id]) || 0, 0, UPGRADE_DEFS[id].max);
+      if (Object.hasOwn(UPGRADE_DEFS, id)) p.upgrades[id] = U.clamp(Math.floor(sp.upgrades[id]) || 0, 0, UPGRADE_DEFS[id].max);
     }
     p.recalc();
     for (const w of sp.weapons || []) {
-      if (!WEAPON_DEFS[w.id]) continue;
+      if (!w || !Object.hasOwn(WEAPON_DEFS, w.id)) continue;
       const inst = p.addWeapon(w.id);
       if (!inst) continue;
       inst.level = U.clamp(Math.floor(w.level) || 1, 1, inst.maxLevel);
@@ -560,14 +560,15 @@ const Game = {
       inst.compute();
     }
     if (!p.weapons.length) p.addWeapon('pistol');
-    p.level = Math.max(1, Math.floor(sp.level) || 1);
-    p.xp = Math.max(0, Number(sp.xp) || 0);
+    // caps far above anything a run reaches: a hand edited 1e308 would freeze the level-up queue or the xp math
+    p.level = U.clamp(Math.floor(sp.level) || 1, 1, 999);
+    p.xp = U.clamp(Number(sp.xp) || 0, 0, 1e9);
     p.xpNext = Player.xpFor(p.level);
     p.hp = U.clamp(Number(sp.hp) || 1, 1, p.stats.maxHp);
     p.hpTrail = p.hp;
     p.energy = U.clamp(Number(sp.energy) || 0, 0, 100);
-    if (ABILITIES[sp.ability]) p.abilityId = sp.ability;
-    p.revives = Math.max(0, Math.floor(sp.revives) || 0);
+    if (Object.hasOwn(ABILITIES, sp.ability)) p.abilityId = sp.ability;
+    p.revives = U.clamp(Math.floor(sp.revives) || 0, 0, 3);
     p.shield = sp.shield ? 1 : 0;
 
     run.streak = 0;
@@ -590,7 +591,7 @@ const Game = {
       this.cam.x = p.x;
       this.cam.y = p.y;
       if (sd.stage === 'boss') {
-        const id = snap.boss && BOSS_DEFS[snap.boss.id] ? snap.boss.id : dist.boss;
+        const id = snap.boss && Object.hasOwn(BOSS_DEFS, snap.boss.id) ? snap.boss.id : dist.boss;
         if (id) {
           this.startBoss(id);
           this.bossHitTaken = !!snap.bossHitTaken;
@@ -612,9 +613,9 @@ const Game = {
       this.banner(Lang.t('msg.resumed'), dist.code + ' · ' + dist.name, '#29e7ff', 2.6);
       this.pendingAnomaly = !!snap.pendingAnomaly;
     }
-    this.levelQueue = Math.max(0, Math.floor(snap.levelQueue) || 0);
-    this.pendingChest = Math.max(0, Math.floor(snap.pendingChest) || 0);
-    if (sp.bonusXp > 0) this.addXp(sp.bonusXp);
+    this.levelQueue = U.clamp(Math.floor(snap.levelQueue) || 0, 0, 50);
+    this.pendingChest = U.clamp(Math.floor(snap.pendingChest) || 0, 0, 50);
+    if (sp.bonusXp > 0) this.addXp(Math.min(sp.bonusXp, 1e9));
     this.enterPlay();
     this.pause();
   },
@@ -625,7 +626,7 @@ const Game = {
     if (!snap) return null;
     SaveSystem.clearRun();
     const sp = snap.player;
-    const charId = CHARACTERS[sp.char] ? sp.char : 'unit07';
+    const charId = Object.hasOwn(CHARACTERS, sp.char) ? sp.char : 'unit07';
     const run = this.restoreRunState(charId, snap.run);
     run.victory = false;
     run.abandoned = true;
@@ -636,24 +637,26 @@ const Game = {
   // stored run data merged over fresh defaults, with types kept intact
   restoreRunState(charId, data) {
     const base = this.newRunState(charId);
-    const run = Object.assign({}, base, data && typeof data === 'object' ? data : {});
+    const run = Object.assign({}, base);
+    // own keys only, a "__proto__" key from JSON would swap the prototype
+    if (data && typeof data === 'object') for (const k of Object.keys(data)) if (k !== '__proto__') run[k] = data[k];
     for (const k in base) {
       if (typeof base[k] === 'number') {
         const v = Number(run[k]);
-        run[k] = isFinite(v) ? v : base[k];
+        run[k] = isFinite(v) ? U.clamp(v, 0, 1e12) : base[k];
       } else if (typeof base[k] === 'boolean') {
         run[k] = !!run[k];
       }
     }
     run.district = U.clamp(Math.floor(run.district), 0, DISTRICTS.length - 1);
-    run.bossesKilled = Array.isArray(run.bossesKilled) ? run.bossesKilled.filter(id => BOSS_DEFS[id]) : [];
+    run.bossesKilled = Array.isArray(run.bossesKilled) ? run.bossesKilled.filter(id => Object.hasOwn(BOSS_DEFS, id)) : [];
     run.dmgSamples = Array.isArray(run.dmgSamples)
       ? run.dmgSamples.filter(s => Array.isArray(s) && s.length === 2 && isFinite(s[0]) && isFinite(s[1]))
       : [];
     run.character = charId;
     // a hand edited save must not be able to inject arbitrary bonuses
-    run.anomaly = ANOMALY_DEFS[run.anomaly] ? run.anomaly : null;
-    run.anomaliesTaken = Array.isArray(run.anomaliesTaken) ? run.anomaliesTaken.filter(id => ANOMALY_DEFS[id]).slice(0, 12) : [];
+    run.anomaly = Object.hasOwn(ANOMALY_DEFS, run.anomaly) ? run.anomaly : null;
+    run.anomaliesTaken = Array.isArray(run.anomaliesTaken) ? run.anomaliesTaken.filter(id => Object.hasOwn(ANOMALY_DEFS, id)).slice(0, 12) : [];
     const boons = {};
     if (run.boons && typeof run.boons === 'object') {
       for (const k of ['dmg', 'atkSpd', 'crit', 'pickup', 'regen', 'xp', 'area', 'shards', 'choices']) {

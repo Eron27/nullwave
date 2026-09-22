@@ -138,7 +138,11 @@ const SaveSystem = {
         out[k] = Array.isArray(s) ? s.filter(x => typeof x === 'string') : d;
       } else if (d && typeof d === 'object') {
         if (typeof s !== 'object' || Array.isArray(s)) { out[k] = d; continue; }
-        out[k] = Object.keys(d).length === 0 ? Object.assign({}, s) : this.merge(d, s);
+        if (Object.keys(d).length) { out[k] = this.merge(d, s); continue; }
+        // free-form maps (meta, achievements) copy own keys only: a "__proto__" key from JSON would swap the prototype
+        const m = {};
+        for (const key of Object.keys(s)) if (key !== '__proto__') m[key] = s[key];
+        out[k] = m;
       } else {
         out[k] = typeof s === typeof d ? s : d;
       }
@@ -206,6 +210,12 @@ const SaveSystem = {
   },
 
   // suspended run in progress, stored separately from permanent progression
+  // the one check for a stored or imported run, so import never accepts what loading would throw away
+  validRun(s) {
+    return !!(s && typeof s === 'object' && s.version === 1 && s.run && typeof s.run === 'object' &&
+      s.player && typeof s.player === 'object' && s.director && typeof s.director === 'object');
+  },
+
   saveRun(snap) {
     try {
       localStorage.setItem(RUN_KEY, JSON.stringify(snap));
@@ -221,7 +231,7 @@ const SaveSystem = {
     if (!raw) return null;
     try {
       const s = JSON.parse(raw);
-      if (!s || s.version !== 1 || !s.run || !s.player || !s.director) throw new Error('invalid run snapshot');
+      if (!this.validRun(s)) throw new Error('invalid run snapshot');
       return s;
     } catch (e) {
       console.warn('[save] discarding unreadable saved run', e);
@@ -238,9 +248,8 @@ const SaveSystem = {
   // localstorage is bound to one browser and one address, so progress travels as text
 
   exportCode() {
-    let run = null;
-    try { run = localStorage.getItem(RUN_KEY); } catch (e) { /* ignore */ }
-    const payload = { v: 1, app: 'nullwave', save: this.data, run: run ? JSON.parse(run) : null };
+    // loadRun validates, a damaged run key would otherwise make the export throw
+    const payload = { v: 1, app: 'nullwave', save: this.data, run: this.loadRun() };
     const json = JSON.stringify(payload);
     const bytes = new TextEncoder().encode(json);
     let bin = '';
@@ -268,8 +277,9 @@ const SaveSystem = {
     this.keepResolution(payload.save.settings, this.data.settings);
     this.sanitize();
     this.save();
-    if (payload.run && payload.run.version === 1 && payload.run.run && payload.run.player) this.saveRun(payload.run);
+    const hadRun = this.validRun(payload.run);
+    if (hadRun) this.saveRun(payload.run);
     else this.clearRun();
-    return { ok: true, hadRun: !!payload.run };
+    return { ok: true, hadRun };
   },
 };

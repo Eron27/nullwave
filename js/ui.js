@@ -604,7 +604,7 @@ const UI = {
 
   runLabel(snap) {
     const d = DISTRICTS[U.clamp(Math.floor(snap.run.district) || 0, 0, DISTRICTS.length - 1)];
-    const c = CHARACTERS[snap.player.char] || CHARACTERS.unit07;
+    const c = Object.hasOwn(CHARACTERS, snap.player.char) ? CHARACTERS[snap.player.char] : CHARACTERS.unit07;
     return c.name + ' · ' + d.code + ' · ' + U.formatTime(Number(snap.run.time) || 0) + ' · ' + Lang.t('lv.short') + ' ' + (Math.floor(Number(snap.player.level)) || 1);
   },
 
@@ -795,7 +795,8 @@ const UI = {
       const v = b.dataset.value === 'auto' ? 'auto' : Number(b.dataset.value);
       b.classList.toggle('on', v === st.resolution);
     });
-    el.querySelector('.reset-row').style.display = Game.state === 'paused' ? 'none' : '';
+    // import reloads the page, and the pagehide autosave of the paused run would overwrite the imported one
+    for (const row of el.querySelectorAll('.reset-row, .transfer-row')) row.style.display = Game.state === 'paused' ? 'none' : '';
   },
 
   build_howto() {

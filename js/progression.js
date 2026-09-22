@@ -179,17 +179,23 @@ const Progression = {
   // drop unknown ids from older or edited saves
   sanitize() {
     const s = this.save;
-    s.unlockedWeapons = s.unlockedWeapons.filter(id => typeof WEAPON_DEFS !== 'undefined' && WEAPON_DEFS[id]);
+    // Object.hasOwn: an inherited name like "constructor" from an import code is not a known id
+    s.unlockedWeapons = s.unlockedWeapons.filter(id => typeof WEAPON_DEFS !== 'undefined' && Object.hasOwn(WEAPON_DEFS, id));
     // the four standard weapons are always available
     for (const id of ['blades', 'shotgun', 'rifle', 'pistol']) if (!s.unlockedWeapons.includes(id)) s.unlockedWeapons.unshift(id);
-    s.unlockedCharacters = s.unlockedCharacters.filter(id => CHARACTERS[id]);
-    s.unlockedAbilities = s.unlockedAbilities.filter(id => ABILITIES[id] && ABILITIES[id].unlockCost > 0);
+    s.unlockedCharacters = s.unlockedCharacters.filter(id => Object.hasOwn(CHARACTERS, id));
+    s.unlockedAbilities = s.unlockedAbilities.filter(id => Object.hasOwn(ABILITIES, id) && ABILITIES[id].unlockCost > 0);
     for (const k of Object.keys(s.meta)) {
       const def = META_UPGRADES.find(m => m.id === k);
       if (!def) delete s.meta[k];
       else s.meta[k] = U.clamp(s.meta[k], 0, def.max);
     }
-    for (const k of Object.keys(s.achievements)) if (!ACHIEVEMENTS.find(a => a.id === k)) delete s.achievements[k];
+    // values are unlock times; anything else from an import code becomes a plain number
+    for (const k of Object.keys(s.achievements)) {
+      const v = s.achievements[k];
+      if (!v || !ACHIEVEMENTS.find(a => a.id === k)) delete s.achievements[k];
+      else s.achievements[k] = Number(v) || 1;
+    }
     if (!this.isCharUnlocked(s.selected.character)) s.selected.character = 'unit07';
     if (!this.abilitiesFor(s.selected.character).includes(s.selected.ability)) s.selected.ability = '';
     if (!s.unlockedWeapons.includes(s.selected.weapon)) s.selected.weapon = 'pistol';
