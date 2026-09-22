@@ -120,6 +120,7 @@ const Game = {
     });
     this.resize();
     this.state = 'menu';
+    Splash.visit();
     UI.show('title');
     Music.setMood('menu');
     Music.start();
@@ -748,6 +749,7 @@ const Game = {
     this.pickups.length = 0;
     this.wells.length = 0;
     World.initWeather('rain');
+    Splash.visit();
     UI.show('title');
     Music.setMood('menu');
     AudioSys.duck(false);

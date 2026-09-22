@@ -295,6 +295,10 @@ const UI = {
         this.go('characters');
         break;
       case 'back': this.back(); break;
+      case 'next-splash':
+        AudioSys.play('uiClick');
+        Splash.show(el, true);
+        break;
       case 'deploy': {
         AudioSys.play('uiClick');
         const saved = SaveSystem.loadRun();
@@ -418,6 +422,7 @@ const UI = {
           setTimeout(() => {
             this.confirm(Lang.t('dlg.reset2Title'), Lang.t('dlg.reset2Text'), Lang.t('dlg.reset2Yes'), () => {
               SaveSystem.reset();
+              Splash.reset();
               Progression.sanitize();
               Game.applySettings();
               this.toast(Lang.t('toast.saveReset'), 'warn');
@@ -588,6 +593,7 @@ const UI = {
   // ---------- menu builders ----------
 
   build_title() {
+    Splash.show(this.screens.title.querySelector('#splash'));
     const el = this.screens.title.querySelector('#title-shards');
     if (el) el.textContent = '◆ ' + U.formatNum(SaveSystem.data.shards);
     const btn = this.screens.title.querySelector('[data-action="continue-run"]');

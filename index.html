@@ -18,7 +18,10 @@
       <section class="screen menu title-screen" data-screen="title">
         <div class="title-wrap">
           <div class="kicker" data-i18n="dom.kicker">SIGNAL STRENGTH <span class="blink">3%</span> &nbsp;·&nbsp; LAST UNIT ONLINE</div>
-          <h1 class="logo" data-text="NULLWAVE">NULLWAVE</h1>
+          <div class="logo-box">
+            <h1 class="logo" data-text="NULLWAVE">NULLWAVE</h1>
+            <div class="splash" id="splash" data-action="next-splash" hidden></div>
+          </div>
           <div class="logo-sub">LAST SIGNAL</div>
           <nav class="main-nav">
             <button class="nav-btn continue" data-action="continue-run" hidden><span data-i18n="dom.continueRun">CONTINUE RUN</span><em></em></button>
@@ -30,7 +33,7 @@
             <button class="nav-btn" data-action="howto"><span data-i18n="dom.howtoNav">HOW TO PLAY</span></button>
           </nav>
         </div>
-        <div class="title-foot" data-i18n="dom.titleFoot">A 2D action roguelite &nbsp;·&nbsp; v1.0 &nbsp;·&nbsp; best experienced with sound</div>
+        <div class="title-foot" data-i18n="dom.titleFoot">v1.0</div>
       </section>
 
       <!-- deploy -->
@@ -347,6 +350,7 @@
     <script src="js/anomalies.js"></script>
   <script src="js/enemies.js"></script>
   <script src="js/bosses.js"></script>
+  <script src="js/splash.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/game.js"></script>
 </body>

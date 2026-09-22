@@ -435,7 +435,7 @@ const STRINGS_DE = {
   'dom.recordsNav': 'REKORDE',
   'dom.settingsNav': 'EINSTELLUNGEN',
   'dom.howtoNav': 'ANLEITUNG',
-  'dom.titleFoot': 'Ein 2D-Action-Roguelite &nbsp;·&nbsp; v1.0 &nbsp;·&nbsp; am besten mit Ton',
+  'dom.titleFoot': 'v1.0',
   'dom.back': '‹ ZURÜCK',
   'dom.deployTitle': 'EINSATZ',
   'dom.upgradesTitle': 'PERMANENTE UPGRADES',

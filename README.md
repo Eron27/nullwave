@@ -119,6 +119,7 @@ Completing one pays Data Shards, experience, health and, on the harder jobs, a S
 - **6 active abilities**: EMP Burst, Blink Strike, Fortress Protocol, Nanite Surge, Time Dilation, Orbital Strike
 - **17 permanent upgrades**, weapon and ability unlocks bought with Data Shards
 - **19 achievements** and a statistics screen
+- **Changing splash lines** next to the menu logo: over 250 lines about the game, plus lines built from your own records, the clock and special days. None comes back before every other one was shown
 - **English and German interface**, picked from your browser language and switchable in Settings
 - **16:9, 21:9 (ultrawide) or fill-the-window** aspect ratio, an FPS limit, and nine graphics sliders including brightness, glow and render resolution
 - **8 contract types** that drop into every district as optional timed side jobs
