@@ -247,6 +247,7 @@ const Projectiles = {
     return n;
   },
 
+  // ponytail: each player shot draws its own glow and two strokes (~290 visible in maxed builds); batch by color like Particles.draw when the benchmark shows it
   draw(ctx, view) {
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';

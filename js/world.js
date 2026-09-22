@@ -819,6 +819,7 @@ const World = {
 
   // ---------- rendering ----------
 
+  // ponytail: the static floor is rebuilt from vector paths every frame (14-26 % of canvas calls); prerender it into tiles once ?debug&bench p95 passes 4 ms on target hardware
   drawGround(ctx, v) {
     const pal = this.d.pal, S = this.size, t = this.t;
     ctx.fillStyle = pal.bg;
@@ -1453,6 +1454,7 @@ const World = {
     this.scanCanvas = s;
   },
 
+  // ponytail: the three menu skyline canvases (~10 MB) stay allocated during runs; free them on startRun if memory on phones matters
   buildMenuLayers() {
     this.menuLayers = [];
     const specs = [

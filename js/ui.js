@@ -284,6 +284,7 @@ const UI = {
     }
   },
 
+  // ponytail: one switch for every data-action in index.html; a handler table once it passes ~60 cases
   action(a, el) {
     const s = SaveSystem.data;
     switch (a) {

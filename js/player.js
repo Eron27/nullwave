@@ -80,6 +80,7 @@ class Player {
     return w;
   }
 
+  // ponytail: the upgrade numbers live here and again in the card texts (upgrades.js, DATA_DE), tests/cards.test.js catches drift; move them into the defs with text placeholders at the next balancing round
   recalc() {
     const c = this.char, u = this.upgrades, s = this.stats;
     const m = (id) => Progression.meta(id);

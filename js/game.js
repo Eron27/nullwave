@@ -1,6 +1,7 @@
 'use strict';
 // core loop, run flow, spawn director, combat pipeline and rendering
 
+// ponytail: one object runs loop, run flow, combat, pickups, fx and rendering; move damageEnemy/killEnemy/explode into a Combat object when the next bigger combat feature lands or this file passes ~2600 lines
 const Game = {
   canvas: null,
   ctx: null,

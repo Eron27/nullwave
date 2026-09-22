@@ -124,6 +124,7 @@ const U = {
 };
 
 // deterministic rng for map layouts
+// ponytail: only map generation is seeded, gameplay calls Math.random directly; give each run its own seeded rng when replays or daily runs come
 function makeRng(seed) {
   let s = seed >>> 0;
   const next = () => {

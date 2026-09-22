@@ -351,6 +351,7 @@ const Lang = {
   },
 
   // game data definitions keep their english text in _en and get overwritten per language
+  // ponytail: translations are written into the data tables of other modules; keep text separate from the defs when a third language comes
   applyData() {
     const byId = (arr) => { const o = {}; for (const x of arr) o[x.id] = x; return o; };
     const specs = [
