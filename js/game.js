@@ -129,7 +129,8 @@ const Game = {
     this.last = performance.now();
     requestAnimationFrame((t) => this.loop(t));
     window.NA = this;
-    if (/[?&]bench/.test(location.search)) setTimeout(() => this.runBench(), 600);
+    // only in debug mode: the benchmark starts a run, which clears a saved one, so a shared ?bench link must not reach it
+    if (this.debug && /[?&]bench/.test(location.search)) setTimeout(() => this.runBench(), 600);
   },
 
   // the old three step name of the tier in use, for code that still thinks in low, medium and high
@@ -475,12 +476,19 @@ const Game = {
   },
 
   enterPlay() {
+    this.setPlaying();
+    AudioSys.unlock();
+    Input.reset();
+  },
+
+  // every way back into play goes through here. the key that closed a screen is used up, so skipping the district
+  // screen with space does not also dash in the same frame
+  setPlaying() {
     UI.hideAll();
     this.state = 'playing';
-    AudioSys.unlock();
     AudioSys.duck(false);
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    Input.reset();
+    Input.endFrame();
   },
 
   // ---------- suspend and resume ----------
@@ -720,16 +728,15 @@ const Game = {
   resume() {
     if (this.state !== 'paused') return;
     clearTimeout(this.sleepTimer);
-    UI.hideAll();
-    this.state = 'playing';
-    AudioSys.duck(false);
-    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    this.setPlaying();
   },
 
   abandonRun() {
     if (!this.run || this.state === 'results') return;
+    // NULL is down and the victory sequence runs: giving up now (pause, window blur) still counts as the win
+    const won = this.victoryT > 0 || !!(this.bossDeath && this.bossDeath.id === 'null');
     UI.hideAll();
-    this.endRun(false, true);
+    this.endRun(won, !won);
   },
 
   endRun(victory, abandoned) {
@@ -861,10 +868,11 @@ const Game = {
   // stress test for real hardware: ?debug&bench in the address bar. Plays the late, densest part of
   // several districts with a fixed seed and fixed steps, so two runs on the same machine compare directly.
   // Reports cpu time per frame (update and render) and canvas calls per frame; gpu raster is not included.
-  // options: &scenes=0,2,5 (district indices) &w=1920 (canvas width) &hz=120 &frames=480 &tier=0-6 (fixed effect tier, default 6)
+  // options: &scenes=0,2,3,4,5 (district indices, at most 8) &w=1920 (canvas width) &hz=120 &frames=480 &tier=0-6 (fixed effect tier, default 6)
   async runBench() {
     const q = new URLSearchParams(location.search);
-    const scenes = (q.get('scenes') || '0,2,5').split(',').map(Number).filter(i => i >= 0 && i < DISTRICTS.length);
+    // 3 and 4 draw the most (data center floor, spire bullets), leaving them out hid their cost
+    const scenes = (q.get('scenes') || '0,2,3,4,5').split(',').map(Number).filter(i => i >= 0 && i < DISTRICTS.length).slice(0, 8);
     const w = U.clamp(Number(q.get('w')) || 1920, 320, 7680);
     const hz = U.clamp(Number(q.get('hz')) || 120, 30, 360);
     const frames = U.clamp(Number(q.get('frames')) || 480, 60, 5000);
@@ -966,7 +974,10 @@ const Game = {
     this.benchText = 'BENCH @' + hz + ' Hz (cpu ms p50/p95/p99)   ' + out.map(o => 'D' + o.district + ' ' + o.frame.join('/') + ' · ' + o.calls + ' calls').join('   |   ');
     window.benchResult = out;
     console.log('[bench]\n' + line);
-    try { fetch('/bench?hz=' + hz + '&r=' + encodeURIComponent(line) + '&ua=' + encodeURIComponent(navigator.userAgent)); } catch (e) { /* ignore */ }
+    // the local dev server logs the request line, so the result can be read without the page; never sent to a real host
+    if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+      try { fetch('/bench?hz=' + hz + '&r=' + encodeURIComponent(line) + '&ua=' + encodeURIComponent(navigator.userAgent)); } catch (e) { /* ignore */ }
+    }
     return out;
   },
 
@@ -1268,7 +1279,7 @@ const Game = {
     this.state = 'transition';
     UI.showTransition(DISTRICTS[this.run.district], DISTRICTS[next], this.run, () => {
       this.loadDistrict(next);
-      this.state = 'playing';
+      this.setPlaying();
       this.saveRunSnapshot();
     });
   },
@@ -2047,12 +2058,9 @@ const Game = {
     if (this.state !== 'levelup') return;
     Upgrades.apply(this.player, this, card);
     AudioSys.play('select', { rarity: card.rarity });
-    UI.hideAll();
     UI.levelCards = null;
-    this.state = 'playing';
-    AudioSys.duck(false);
+    this.setPlaying();
     this.player.invuln = Math.max(this.player.invuln, 0.6);
-    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   },
 
   reroll() {

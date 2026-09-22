@@ -252,3 +252,5 @@ Hänge `?debug` an die Adresse (zum Beispiel `http://localhost:8000/?debug`), um
 | **L** | Eine Stufe aufsteigen |
 | **K** | Alle normalen Gegner zerstören |
 | **G** | Unverwundbarkeit an/aus |
+
+Mit `&bench` (zum Beispiel `http://localhost:8000/?debug&bench`) startet ein Belastungstest. Er spielt den späten, dichtesten Teil der Bezirke 1, 3, 4, 5 und 6 mit festem Zufallswert und festen Zeitschritten, sodass zwei Durchläufe auf demselben Rechner direkt vergleichbar sind. Ausgegeben werden CPU-Zeit pro Bild (Median/p95/p99), der Anteil der Bilder über dem 120-Hz-Budget und die Canvas-Aufrufe pro Bild, auf dem Bildschirm und in der Konsole (`window.benchResult`). Die GPU-Zeit ist nicht enthalten. Der Test läuft nur zusammen mit `?debug`. Optionen: `&scenes=0,2,3,4,5` (Bezirksindizes, höchstens 8), `&w=1920` (Canvas-Breite), `&hz=120`, `&frames=480`, `&tier=0-6` (feste Effektstufe, Standard 6).
