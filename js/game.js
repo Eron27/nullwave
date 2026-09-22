@@ -456,9 +456,10 @@ const Game = {
     const s = SaveSystem.data;
     const charId = Progression.isCharUnlocked(s.selected.character) ? s.selected.character : 'unit07';
     SaveSystem.clearRun();
+    // the run comes first: Player.recalc reads Game.run, and after a death the old run with its boons is still there
+    this.run = this.newRunState(charId);
     this.player = new Player(charId);
     this.player.addWeapon(Progression.selectedWeapon());
-    this.run = this.newRunState(charId);
     Contracts.reset(this.run);
     Anomalies.reset(this.run);
     this.autoFire = s.settings.autoFire;
@@ -495,10 +496,11 @@ const Game = {
   snapshot() {
     if (!this.canSaveRun()) return null;
     const run = this.run, p = this.player, d = this.director;
-    let levelQueue = this.levelQueue, pendingChest = this.pendingChest;
-    // an open level-up screen was already taken from the queue
+    let levelQueue = this.levelQueue, pendingChest = this.pendingChest, pendingAnomaly = this.pendingAnomaly;
+    // an open level-up screen was already taken from the queue, an open anomaly pick from the flag
     if (this.state === 'levelup' && UI.levelCards) {
-      if (UI.levelInfo && UI.levelInfo.chest) pendingChest++;
+      if (UI.levelInfo && UI.levelInfo.anomaly) pendingAnomaly = true;
+      else if (UI.levelInfo && UI.levelInfo.chest) pendingChest++;
       else levelQueue++;
     }
     let bonusXp = 0, bonusShards = 0;
@@ -528,6 +530,8 @@ const Game = {
       portal: this.portal ? { x: this.portal.x, y: this.portal.y } : null,
       levelQueue,
       pendingChest,
+      pendingAnomaly,
+      bossHitTaken: this.bossHitTaken,
       autoFire: this.autoFire,
     };
   },
@@ -540,6 +544,8 @@ const Game = {
   resumeRun(snap) {
     const sp = snap.player;
     const charId = CHARACTERS[sp.char] ? sp.char : 'unit07';
+    // the run comes first, Player.recalc reads its anomaly and boons
+    const run = this.run = this.restoreRunState(charId, snap.run);
     const p = this.player = new Player(charId);
     for (const id in sp.upgrades || {}) {
       if (UPGRADE_DEFS[id]) p.upgrades[id] = U.clamp(Math.floor(sp.upgrades[id]) || 0, 0, UPGRADE_DEFS[id].max);
@@ -564,7 +570,6 @@ const Game = {
     p.revives = Math.max(0, Math.floor(sp.revives) || 0);
     p.shield = sp.shield ? 1 : 0;
 
-    const run = this.run = this.restoreRunState(charId, snap.run);
     run.streak = 0;
     run.streakT = 0;
     this.resetTransient();
@@ -573,10 +578,8 @@ const Game = {
     const next = !!snap.enterNext;
     const district = U.clamp((Math.floor(run.district) || 0) + (next ? 1 : 0), 0, DISTRICTS.length - 1);
     const dist = DISTRICTS[district];
-    this.loadDistrict(district, { seed: next ? undefined : run.seed, resume: true });
-    if (next) {
-      this.banner(dist.code, dist.name, dist.pal.edge, 3.2);
-    } else {
+    this.loadDistrict(district, next ? {} : { seed: run.seed, resume: true });
+    if (!next) {
       const d = this.director, sd = snap.director;
       run.districtTime = Number(snap.run.districtTime) || 0;
       d.eventIdx = U.clamp(Math.floor(sd.eventIdx) || 0, 0, dist.events.length);
@@ -590,6 +593,7 @@ const Game = {
         const id = snap.boss && BOSS_DEFS[snap.boss.id] ? snap.boss.id : dist.boss;
         if (id) {
           this.startBoss(id);
+          this.bossHitTaken = !!snap.bossHitTaken;
           if (snap.boss && snap.boss.id === id) {
             const b = this.boss;
             b.maxHp = Math.max(1, Number(snap.boss.maxHp) || b.maxHp);
@@ -606,6 +610,7 @@ const Game = {
         Music.setMood('calm');
       }
       this.banner(Lang.t('msg.resumed'), dist.code + ' · ' + dist.name, '#29e7ff', 2.6);
+      this.pendingAnomaly = !!snap.pendingAnomaly;
     }
     this.levelQueue = Math.max(0, Math.floor(snap.levelQueue) || 0);
     this.pendingChest = Math.max(0, Math.floor(snap.pendingChest) || 0);
@@ -689,8 +694,10 @@ const Game = {
     const d = DISTRICTS[i];
     Music.setMood(d.music);
     Contracts.districtStart(this, !!opts.resume);
-    this.run.anomaly = null;
     if (opts.resume) { Anomalies.applyDistrict(this); return; }
+    // the last district's anomaly ends here, recalc so its cost (drained max hp) ends before the entry heal
+    this.run.anomaly = null;
+    p.recalc();
     this.pendingAnomaly = i > 0;
     this.banner(d.code, d.name, d.pal.edge, 3.2);
     if (i > 0) p.heal(p.stats.maxHp * 0.25);
