@@ -1881,11 +1881,16 @@ const Game = {
       tx = U.lerp(tx, this.bossDeath.x, 0.6);
       ty = U.lerp(ty, this.bossDeath.y, 0.6);
     }
+    // the camera stops at the map edge, so it chases the goal clamped to that edge. chasing the raw goal left a
+    // standing "lag" of ~500 px near the edge, which the aim read as camera lag and froze inside a ~1000 px dead zone
+    const m = 140;
+    tx = U.clamp(tx, VIEW_W / 2 - m, World.size - VIEW_W / 2 + m);
+    ty = U.clamp(ty, VIEW_H / 2 - m, World.size - VIEW_H / 2 + m);
     c.x = U.damp(c.x, tx, 8, dt);
     c.y = U.damp(c.y, ty, 8, dt);
-    // how far the camera trails its goal, before the edge clamp. the aim uses it to tell a cursor offset from lag
+    // how far the camera trails its goal. the aim uses it to tell a cursor offset from lag
     c.lag = Math.hypot(c.x - tx, c.y - ty);
-    const m = 140;
+    // only matters when the view or the map just changed size
     c.x = U.clamp(c.x, VIEW_W / 2 - m, World.size - VIEW_W / 2 + m);
     c.y = U.clamp(c.y, VIEW_H / 2 - m, World.size - VIEW_H / 2 + m);
     c.trauma = Math.max(0, c.trauma - dt * 1.5);

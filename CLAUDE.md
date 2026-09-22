@@ -71,6 +71,7 @@ Arbeitsgrundlage für Claude-Code-Sessions. Spieleranleitung und Feature-Liste s
 - **Upgrades:** XP → `levelQueue` → `openLevelUp` → `UI.showLevelUp` → `chooseCard` → `Upgrades.apply` → **`Player.recalc`** (berechnet alle Stats aus Charakter, Meta, Upgrades und Anomalie-Boni).
 - **Run-Persistenz:** `Game.snapshot` → `SaveSystem.saveRun` (bei Pause, Tabwechsel, `pagehide`, Bezirksstart). Der Snapshot enthält neben Run und Figur auch `levelQueue`, `pendingChest`, `pendingAnomaly` und `bossHitTaken`. Laden: `resumeRun` → `restoreRunState` (whitelistet Anomalien und Boon-Keys, klemmt Zahlen) → `loadDistrict(i, {resume: true})`, das die Anomalie des Bezirks behält; ein auf dem Bezirkswechsel gespeicherter Run betritt den nächsten Bezirk wie durch das Tor. Shards werden erst in `endRun` → `Progression.finishRun` gutgeschrieben.
 - **i18n:** `Lang.t(key, vars)` für Texte; `Lang.applyData()` **schreibt Übersetzungen direkt in die Datentabellen** (`WEAPON_DEFS`, `UPGRADE_DEFS`, …, Englisch gecacht in `def._en`) und läuft beim Start und bei jedem Sprachwechsel.
+- **Zielen:** Das Ziel folgt nur einem Cursor außerhalb von `max(AIM_DEADZONE = 36 px, 2 × cam.lag)` (`Player.update`); das verhindert Zielen durch Kreise um einen mittigen Cursor. `cam.lag` muss deshalb der echte Kamera-Nachlauf sein: `updateCamera` verfolgt ein auf den Kartenrand begrenztes Ziel.
 - **Qualität:** `Governor` (`quality.js`) misst späte Frames und CPU-Zeit und schaltet 7 Effektstufen und die Renderauflösung. `Refresh` misst die echte Bildrate.
 
 ## Modulbeziehungen (Graph-Analyse, Stand 2026-09-21)
@@ -103,16 +104,13 @@ Arbeitsgrundlage für Claude-Code-Sessions. Spieleranleitung und Feature-Liste s
 | `js/i18n.js` | `STRINGS_EN/DE`, `DATA_DE`, `CATS_DE`, `Lang` |
 | `js/splash.js` | Wechselnde Titelsprüche (259 Zeilen `[de, en]`, dynamische Zeilen aus Stats/Uhrzeit, „Bag“-Rotation; ID = Hash des **englischen** Texts) |
 | `js/utils.js` | `U` (Mathe), `makeRng(seed)`, `SpatialGrid`, `Coroutine`, `VIEW_W/H`, Fonts, `RARITY` |
-| `tests/` | `helpers.js` (lädt die Scripts in `node:vm`), `*.test.js` für Save, i18n, Upgrades, Kartentexte, Fortsetzen, Nochmal, Import, Aufgeben |
+| `tests/` | `helpers.js` (lädt die Scripts in `node:vm`), `*.test.js` für Save, i18n, Upgrades, Kartentexte, Fortsetzen, Nochmal, Import, Aufgeben, Zielen |
 | `jsconfig.json` | Fasst `js/*.js` für den TypeScript-Server zusammen, damit Serena/Editor Verweise über Dateien finden. Keine Typprüfung, kein Build |
 | `.github/workflows/test.yml` | CI: `node --test` bei jedem Push und Pull Request |
 
 ---
 
 # Bekannte Probleme (Stand 2026-09-22, nach dem Fixen hier austragen)
-
-## Offen, als Nächstes untersuchen
-- **Hänger seit dem Zielen-Commit `6f0e970`** (vom User gemeldet, noch nicht reproduziert). Der Commit sollte verhindern, dass man mit der Maus auf der Figur in kleinen WASD-Kreisen läuft und ohne Zielen in alle Richtungen trifft; jetzt folgt das Ziel nur einem Cursor außerhalb von `max(AIM_DEADZONE = 36 px, 2 × Kameranachlauf)`, sonst bleibt die letzte Richtung (`Player.update`, `player.js`). Ob der Hänger ein Performance-Problem, ein Eingabe-/Zielproblem („Spiel fühlt sich hängend an“) oder etwas anderes ist, ist unklar.
 
 ## Bewusst so gelassen
 - Splash-Rotation (`nullwave.splash.v1`) ist nicht Teil von Export/Import: kein Fortschritt. Zurücksetzen löscht sie.
@@ -166,10 +164,9 @@ Gemessen bei 1080p, höchster Stufe: CPU p50 1,3–2,1 ms pro Bild in allen Bezi
 # Zukünftige Planung
 
 ## Nächste Schritte
-1. Den gemeldeten Hänger beim Zielen reproduzieren und die Ursache finden (siehe „Bekannte Probleme“).
-2. CSP-Meta-Tag, nachdem `file://` in Chrome, Firefox und Safari getestet ist.
+1. CSP-Meta-Tag, nachdem `file://` in Chrome, Firefox und Safari getestet ist.
 
-Erledigt am 2026-09-21/22: Splash-Feature, `jsconfig.json`, Tests + CI, Anomalie-Resume, „Nochmal“-Boni, Import-Verlust und -Härtung, Aufgeben im Sieg, `setPlaying`, Benchmark nur mit `?debug` und mit Bezirk 4/5, Bossname im HUD, Export-Hinweis, HP-Zahlen aus `ENEMY_DEFS`, toter Anomalie-Text, `explode`-Duplikat.
+Erledigt am 2026-09-21/22: Splash-Feature, `jsconfig.json`, Tests + CI, Anomalie-Resume, „Nochmal“-Boni, Import-Verlust und -Härtung, Aufgeben im Sieg, `setPlaying`, Benchmark nur mit `?debug` und mit Bezirk 4/5, Bossname im HUD, Export-Hinweis, HP-Zahlen aus `ENEMY_DEFS`, toter Anomalie-Text, `explode`-Duplikat, Ziel blieb am Kartenrand hängen (Kamera-Nachlauf, `tests/aim.test.js`).
 
 ## Mit Auslöser (erst dann umsetzen)
 | Vorhaben | Auslöser |
