@@ -1489,7 +1489,7 @@ const Game = {
 
     if (!o.quiet) {
       const dir = o.dirX !== undefined ? Math.atan2(o.dirY, o.dirX) : null;
-      Particles.sparks(e.x, e.y, crit ? 6 : 3, o.color || '#ffffff', dir, 1.3, 320, 0.22, 2);
+      Particles.hit(e.x, e.y, dir, o.color || '#ffffff', crit, e.r);
       AudioSys.play(crit ? 'crit' : 'hit');
     }
     if (dmg > 900) this.shake(0.12);

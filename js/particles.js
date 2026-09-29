@@ -110,6 +110,7 @@ const Particles = {
   },
 
   update(dt) {
+    this.ringCool -= dt;
     let i = 0;
     while (i < this.count) {
       const p = this.pool[i];
@@ -292,10 +293,70 @@ const Particles = {
     this.sparks(x, y, 8 + radius / 10, '#ffe2b0', null, TAU, radius * 6, 0.32, 2.5);
   },
 
-  death(x, y, color, r) {
+  // dx, dy: direction of the killing blow, the debris follows it. one glow dot less than before pays for the white core
+  death(x, y, color, r, dx, dy) {
     this.flash(x, y, r * 2.2, color, 0.16);
-    this.burst(x, y, 5 + r * 0.45, color, 120 + r * 8, 0.45, 3 + r * 0.22);
+    this.flash(x, y, r * 1.1, '#ffffff', 0.09);
+    this.burst(x, y, 4 + r * 0.4, color, 120 + r * 8, 0.45, 3 + r * 0.22);
     this.shards(x, y, 3 + r * 0.25, color, 180 + r * 6, 0.55, 3 + r * 0.2);
+    if (dx || dy) this.spray(x, y, 3 + r * 0.15, color, 1, Math.atan2(dy, dx), 1.1, 300 + r * 9, 0.3, 0, 2);
+  },
+
+  // ---- juice ----
+  // cosmetic dice: the effects below roll here, so adding or tuning eye candy never shifts the gameplay's
+  // Math.random sequence (seeded benchmark scenes stay the same scenes)
+  seed: 0x2f6b1a3d,
+  ringCool: 0,
+
+  rnd() {
+    let s = this.seed;
+    s ^= s << 13;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    this.seed = s;
+    return (s >>> 0) / 4294967296;
+  },
+
+  // one emitter for the juice effects; count follows the effect tier like every burst
+  spray(x, y, count, color, kind, dir, spread, speed, life, size, width) {
+    const v = count * this.quality;
+    let n = Math.floor(v);
+    if (this.rnd() < v - n) n++;
+    for (let i = 0; i < n; i++) {
+      const a = dir + (this.rnd() - 0.5) * spread;
+      const s = speed * (0.35 + this.rnd() * 0.85);
+      const p = this.add(x, y, Math.cos(a) * s, Math.sin(a) * s, life * (0.55 + this.rnd() * 0.7), size * (0.6 + this.rnd() * 0.7), color, kind, 0, kind === 1 ? 5 : 3);
+      if (!p) return;
+      p.w = width;
+    }
+  },
+
+  // a landed hit: sparks leave the struck side of the target. crits add a white core and, at most every 40 ms, a snap ring
+  hit(x, y, dir, color, crit, r) {
+    const d = dir === null || dir === undefined ? this.rnd() * TAU : dir;
+    const ix = x - Math.cos(d) * r * 0.55, iy = y - Math.sin(d) * r * 0.55;
+    this.spray(ix, iy, crit ? 6 : 3, color, 1, d, 1.3, 330, 0.22, 0, 2);
+    if (!crit) return;
+    this.spray(ix, iy, 3, '#ffffff', 1, d + Math.PI, 1.6, 260, 0.16, 0, 1.5);
+    this.flash(ix, iy, 10 + r * 0.9, '#ffffff', 0.08);
+    if (this.ringCool <= 0) {
+      this.ringCool = 0.04;
+      this.ring(x, y, r * 0.5, r * 1.9, '#ffe23d', 0.16, 3);
+    }
+  },
+
+  // elite or big kill: a hard white snap on top of the usual explosion
+  impact(x, y, r, color) {
+    this.flash(x, y, r * 3.2, '#ffffff', 0.12);
+    this.ring(x, y, r * 0.8, r * 5.5, '#ffffff', 0.28, 5);
+    this.ring(x, y, r * 0.4, r * 3.4, color, 0.42, 9);
+    this.spray(x, y, 18, '#ffffff', 1, 0, TAU, 900, 0.3, 0, 2.5);
+    this.spray(x, y, 10, color, 3, 0, TAU, 420, 0.7, 7, 0);
+  },
+
+  // collect pop at the pickup's last spot
+  pop(x, y, color, size) {
+    this.add(x, y, 0, 0, 0.16, size, color, 0, size * 0.2, 0, 0.9);
   },
 
   trail(x, y, color, size, life) {
