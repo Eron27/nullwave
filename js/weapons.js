@@ -111,6 +111,10 @@ class Weapon {
     this.state = {};
     this.burst = 0;
     this.burstT = 0;
+    // cosmetic: time of the last shot (recoil and muzzle heat of the mounted model) and the model Armory drew last
+    this.kickT = -9;
+    this.armSpec = null;
+    this.armKey = 0;
     this.compute();
   }
 
@@ -167,6 +171,9 @@ const Weapons = {
   tmp: [],
   tmp2: [],
   anglesBuf: [0, 0],
+  // shared out buffers for Armory.muzzle: shot visuals and the muzzle flash
+  mz: [0, 0],
+  flashAt: [0, 0],
 
   angles(p) {
     const b = this.anglesBuf;
@@ -186,17 +193,29 @@ const Weapons = {
         w.cdNow = cd;
         w.t += cd;
         if (shoot(w, g, p) === false) { w.t = Math.min(w.t, 0.12); break; }
+        w.kickT = g.time;
       }
     } else if (w.t < 0) {
       w.t = 0;
     }
   },
 
-  muzzle(p, color, size, a) {
+  // flash at the muzzle of the weapon's model (behind the player for mirrored shots)
+  muzzle(p, w, color, size, a) {
     const ang = a === undefined ? p.aim : a;
-    const mx = p.x + Math.cos(ang) * (p.r + 12), my = p.y + Math.sin(ang) * (p.r + 12);
-    Particles.flash(mx, my, size * 2.2, color, 0.08);
-    Particles.sparks(mx, my, 2, color, ang, 0.5, 380, 0.12, 1.5);
+    const m = Armory.muzzle(p, w, ang, p.r + 12, this.flashAt);
+    Particles.flash(m[0], m[1], size * 2.2, color, 0.08);
+    Particles.sparks(m[0], m[1], 2, color, ang, 0.5, 380, 0.12, 1.5);
+  },
+
+  // a shot keeps its gameplay origin on the centre line; it is only drawn leaving the muzzle of the gun that fired it
+  // (fading offset, see PROJ_VIS_T). mirrored shots get no offset
+  fromGun(pr, p, w, a, fwd) {
+    const m = Armory.muzzle(p, w, a, fwd, this.mz);
+    pr.vox = m[0] - pr.x;
+    pr.voy = m[1] - pr.y;
+    pr.vt = PROJ_VIS_T;
+    return pr;
   },
 
   fire: {
@@ -206,6 +225,7 @@ const Weapons = {
         if (w.burstT <= 0) {
           w.burst--;
           w.burstT = 0.075;
+          w.kickT = g.time;
           Weapons.pistolShot(w, g, p);
         }
       }
@@ -325,15 +345,19 @@ const Weapons = {
           const ox = Math.cos(base + Math.PI / 2) * off, oy = Math.sin(base + Math.PI / 2) * off;
           for (let i = 0; i < count; i++) {
             const a = base + (i - (count - 1) / 2) * s.spread + U.rand(-s.jitter, s.jitter);
-            Projectiles.firePlayer({
+            const pr = Projectiles.firePlayer({
               x: p.x + Math.cos(a) * (p.r + 10) + ox, y: p.y + Math.sin(a) * (p.r + 10) + oy,
               vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
               r: s.size * st.size, dmg, pierce: s.pierce + st.pierce, bounce: st.bounce + (w.evolved ? 2 : 0),
               life: s.life * st.range, color: w.evolved ? '#b8ff9a' : w.def.color, weapon: w, kb: s.kb * st.knockback, len: 1.6,
             });
+            // the twin streams leave the model's twin barrels (a third of their real spacing) and spread out
+            Weapons.fromGun(pr, p, w, a, p.r + 10);
+            pr.vox += ox * 0.35;
+            pr.voy += oy * 0.35;
           }
         }
-        Weapons.muzzle(p, w.def.color, 4, base);
+        Weapons.muzzle(p, w, w.def.color, 4, base);
       }
       AudioSys.play('rifle');
     },
@@ -346,15 +370,16 @@ const Weapons = {
         for (let i = 0; i < count; i++) {
           const a = base + (count > 1 ? (i / (count - 1) - 0.5) * s.spread : 0) + U.rand(-0.04, 0.04);
           const sp = s.speed * U.rand(0.85, 1.15) * st.projSpeed;
-          Projectiles.firePlayer({
+          const pr = Projectiles.firePlayer({
             x: p.x + Math.cos(a) * (p.r + 10), y: p.y + Math.sin(a) * (p.r + 10),
             vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, drag: s.drag,
             r: s.size * st.size, dmg, pierce: s.pierce + st.pierce, bounce: st.bounce,
             life: s.life * st.range * U.rand(0.9, 1.1), color: w.def.color, weapon: w, kb: s.kb * st.knockback, len: 0.8,
             explode: w.evolved ? 44 * st.area : 0, explodeDmg: dmg * 0.5,
           });
+          Weapons.fromGun(pr, p, w, a, p.r + 10);
         }
-        Weapons.muzzle(p, w.def.color, 10, base);
+        Weapons.muzzle(p, w, w.def.color, 10, base);
       }
       p.vx -= Math.cos(p.aim) * 60;
       p.vy -= Math.sin(p.aim) * 60;
@@ -376,13 +401,15 @@ const Weapons = {
         for (const e of hits) {
           g.damageEnemy(e, dmg, { source: 'railgun', weapon: w, kb: s.kb * st.knockback, dirX: cx, dirY: cy, pierceShield: true, critMult: w.evolved ? 3 : 0, color: w.def.color });
         }
-        g.addBeamFx(x1, y1, x2, y2, width, w.evolved ? '#ffd88a' : w.def.color);
+        // the damage line runs from the centre line, the beam is drawn from the gun's muzzle to the same end
+        const m = Armory.muzzle(p, w, a, p.r + 6, Weapons.mz);
+        g.addBeamFx(m[0], m[1], x2, y2, width, w.evolved ? '#ffd88a' : w.def.color);
         if (w.evolved) {
           for (let d = 120, k = 0; d < len; d += 150, k++) {
             g.queueExplosion(x1 + cx * d, y1 + cy * d, 75 * st.area, dmg * 0.35, { color: '#ffd88a', source: 'railgun', small: true }, k * 0.02);
           }
         }
-        Weapons.muzzle(p, w.def.color, 14, a);
+        Weapons.muzzle(p, w, w.def.color, 14, a);
       }
       p.vx -= Math.cos(p.aim) * 150;
       p.vy -= Math.sin(p.aim) * 150;
@@ -398,7 +425,9 @@ const Weapons = {
         const first = Weapons.arcTarget(g, p, base, s.range * st.range);
         if (!first) continue;
         any = true;
-        Weapons.chain(g, w, p.x + Math.cos(base) * p.r, p.y + Math.sin(base) * p.r, first, s.chains + st.projCount, dmg, s.jump * st.area, w.evolved);
+        // the bolt starts at the gun's muzzle; the chain's targets and damage do not depend on it
+        const m = Armory.muzzle(p, w, base, p.r, Weapons.mz);
+        Weapons.chain(g, w, m[0], m[1], first, s.chains + st.projCount, dmg, s.jump * st.area, w.evolved);
       }
       if (!any) return false;
       AudioSys.play('zap');
@@ -412,7 +441,9 @@ const Weapons = {
       for (const base of Weapons.angles(p)) {
         for (let i = 0; i < s.count; i++) {
           const a = base + (i - (s.count - 1) / 2) * 0.55;
-          Weapons.spawnWell(g, w, p.x + Math.cos(a) * 20, p.y + Math.sin(a) * 20, p.x + Math.cos(a) * dist, p.y + Math.sin(a) * dist, {
+          // the well flies from the projector to the same target point
+          const m = Armory.muzzle(p, w, a, 20, Weapons.mz);
+          Weapons.spawnWell(g, w, m[0], m[1], p.x + Math.cos(a) * dist, p.y + Math.sin(a) * dist, {
             r: s.radius * st.area * (1 + 0.3 * grav),
             dur: s.dur,
             dmg: s.dmg * dmgM * (1 + 0.25 * grav),
@@ -434,7 +465,7 @@ const Weapons = {
     for (const base of Weapons.angles(p)) {
       for (let i = 0; i < count; i++) {
         const a = base + (i - (count - 1) / 2) * s.spread;
-        Projectiles.firePlayer({
+        const pr = Projectiles.firePlayer({
           x: p.x + Math.cos(a) * (p.r + 8), y: p.y + Math.sin(a) * (p.r + 8),
           vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
           r: s.size * st.size * (w.evolved ? 1.3 : 1), dmg, pierce: s.pierce + st.pierce, bounce: st.bounce,
@@ -442,8 +473,9 @@ const Weapons = {
           kb: s.kb * st.knockback, homing: w.evolved ? 6 : 0,
           explode: w.evolved ? 55 * st.area : 0, explodeDmg: dmg * 0.6, style: w.evolved ? 'nova' : 'bolt', len: 1.2,
         });
+        Weapons.fromGun(pr, p, w, a, p.r + 8);
       }
-      Weapons.muzzle(p, w.def.color, 6, base);
+      Weapons.muzzle(p, w, w.def.color, 6, base);
     }
     AudioSys.play('pistol');
   },
@@ -635,63 +667,88 @@ const Weapons = {
     }
 
     if (!p || p.dead) return;
+    let blades = null, drones = null;
+    const ws = p.weapons;
+    for (let i = 0; i < ws.length; i++) {
+      const w = ws[i];
+      if (w.id === 'blades' && w.state.pos) blades = w;
+      else if (w.id === 'drones' && w.state.list) drones = w;
+    }
+    const sup = p.supportDrones;
+    if (!blades && !drones && !sup.length) return;
+    // one setTransform per sprite composed from the camera matrix, instead of save/translate/rotate/restore
+    const m = ctx.getTransform();
+    this.ma = m.a; this.mb = m.b; this.mc = m.c; this.md = m.d; this.me = m.e; this.mf = m.f;
+    const bl = blades ? blades.state.pos : null, dl = drones ? drones.state.list : null;
+    const bSize = blades ? blades.s.size * p.stats.size : 0;
+    const dSize = drones && drones.evolved ? 9 : 7;
+    const dColor = WEAPON_DEFS.drones.color, sColor = '#5dffea';
+
+    // halos under everything
     ctx.globalCompositeOperation = 'lighter';
-    for (const w of p.weapons) {
-      if (w.id === 'blades' && w.state.pos) {
-        const size = w.s.size * p.stats.size;
-        for (const b of w.state.pos) {
-          ctx.globalAlpha = 0.6;
-          ctx.drawImage(Glow.get(w.def.color), b.x - size * 1.8, b.y - size * 1.8, size * 3.6, size * 3.6);
-          ctx.globalAlpha = 1;
-          ctx.save();
-          ctx.translate(b.x, b.y);
-          if (w.evolved) {
-            ctx.rotate(t * 18);
-            ctx.fillStyle = '#ffc2f7';
-            ctx.beginPath();
-            for (let k = 0; k < 8; k++) {
-              const a = (k / 8) * TAU;
-              ctx.lineTo(Math.cos(a) * size * 1.1, Math.sin(a) * size * 1.1);
-              ctx.lineTo(Math.cos(a + 0.4) * size * 0.6, Math.sin(a + 0.4) * size * 0.6);
-            }
-            ctx.closePath();
-            ctx.fill();
-          } else {
-            ctx.rotate(b.a + Math.PI / 2);
-            ctx.fillStyle = '#ffd6fa';
-            ctx.beginPath();
-            ctx.moveTo(0, -size * 1.3);
-            ctx.lineTo(size * 0.4, 0);
-            ctx.lineTo(0, size * 1.3);
-            ctx.lineTo(-size * 0.4, 0);
-            ctx.closePath();
-            ctx.fill();
-          }
-          ctx.restore();
-        }
-      } else if (w.id === 'drones' && w.state.list) {
-        for (const d of w.state.list) this.drawDrone(ctx, d, w.def.color, w.evolved ? 9 : 7, t);
+    if (bl) {
+      const img = Glow.get(blades.evolved ? '#ff3df2' : blades.def.color), r = bSize * 1.8;
+      ctx.globalAlpha = blades.evolved ? 0.5 : 0.4;
+      for (let i = 0; i < bl.length; i++) ctx.drawImage(img, bl[i].x - r, bl[i].y - r, r * 2, r * 2);
+    }
+    if (dl) {
+      const img = Glow.get(dColor), r = dSize * 1.8;
+      ctx.globalAlpha = 0.35;
+      for (let i = 0; i < dl.length; i++) ctx.drawImage(img, dl[i].x - r, dl[i].y - r, r * 2, r * 2);
+    }
+    if (sup.length) {
+      const img = Glow.get(sColor), r = 14;
+      ctx.globalAlpha = 0.35;
+      for (let i = 0; i < sup.length; i++) ctx.drawImage(img, sup[i].x - r, sup[i].y - r, r * 2, r * 2);
+    }
+
+    // solid bodies: saws, drones
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    if (bl && blades.evolved) {
+      const f = Armory.field('saw'), k = bSize / f.unit;
+      for (let i = 0; i < bl.length; i++) this.put(ctx, f, bl[i].x, bl[i].y, t * 18 + i, k);
+    }
+    if (dl) {
+      const f = Armory.field(drones.evolved ? 'hive' : 'drone'), k = dSize / f.unit;
+      for (let i = 0; i < dl.length; i++) this.put(ctx, f, dl[i].x, dl[i].y, dl[i].a, k);
+    }
+    if (sup.length) {
+      const f = Armory.field('escort');
+      for (let i = 0; i < sup.length; i++) this.put(ctx, f, sup[i].x, sup[i].y, sup[i].a, 1);
+    }
+
+    // plasma blades and lights on top
+    ctx.setTransform(this.ma, this.mb, this.mc, this.md, this.me, this.mf);
+    ctx.globalCompositeOperation = 'lighter';
+    if (dl) {
+      // a flash at the gun right after a shot, otherwise a slow blink
+      const img = Glow.get(drones.evolved ? '#ff5a3d' : dColor), cd = drones.s.cd;
+      for (let i = 0; i < dl.length; i++) {
+        const d = dl[i], fired = d.t > cd - 0.1;
+        const r = fired ? dSize * 1.3 : dSize * 0.55, off = fired ? dSize * 1.3 : dSize * 0.3;
+        ctx.globalAlpha = fired ? 0.9 : 0.35 + 0.35 * Math.sin(t * 6 + d.phase);
+        ctx.drawImage(img, d.x + Math.cos(d.a) * off - r, d.y + Math.sin(d.a) * off - r, r * 2, r * 2);
       }
     }
-    for (const d of p.supportDrones) this.drawDrone(ctx, d, '#5dffea', 8, t);
+    if (bl && !blades.evolved) {
+      const f = Armory.field('blade'), k = bSize / f.unit;
+      ctx.globalAlpha = 1;
+      for (let i = 0; i < bl.length; i++) this.put(ctx, f, bl[i].x, bl[i].y, bl[i].a + Math.PI / 2, k);
+    }
+    ctx.setTransform(this.ma, this.mb, this.mc, this.md, this.me, this.mf);
+    ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   },
 
-  drawDrone(ctx, d, color, size, t) {
-    ctx.globalAlpha = 0.7;
-    ctx.drawImage(Glow.get(color), d.x - size * 2, d.y - size * 2, size * 4, size * 4);
-    ctx.globalAlpha = 1;
-    ctx.save();
-    ctx.translate(d.x, d.y);
-    ctx.rotate(d.a);
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(size * 1.2, 0);
-    ctx.lineTo(-size * 0.8, size * 0.8);
-    ctx.lineTo(-size * 0.4, 0);
-    ctx.lineTo(-size * 0.8, -size * 0.8);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+  // camera matrix of the current Weapons.draw, kept as numbers so composing a sprite transform allocates nothing
+  ma: 1, mb: 0, mc: 0, md: 1, me: 0, mf: 0,
+
+  // draws a centred orbit sprite at x, y turned by ang and scaled by k
+  put(ctx, f, x, y, ang, k) {
+    const ma = this.ma, mb = this.mb, mc = this.mc, md = this.md;
+    const cos = Math.cos(ang) * k, sin = Math.sin(ang) * k;
+    ctx.setTransform(ma * cos + mc * sin, mb * cos + md * sin, mc * cos - ma * sin, md * cos - mb * sin, ma * x + mc * y + this.me, mb * x + md * y + this.mf);
+    ctx.drawImage(f.c, f.off, f.off, f.size, f.size);
   },
 };

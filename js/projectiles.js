@@ -6,6 +6,9 @@ const PROJ_FX_FPS = 60;
 // homing shots steer every step but search for the nearest enemy only this often
 const HOMING_RANGE = 380;
 const HOMING_RETARGET = 0.1;
+// shots fly from the player's centre line; a shot from a mounted gun is drawn from the gun's muzzle and slides onto its
+// real path over this time, so collision never changes (vox/voy/vt, set by Weapons.fromGun)
+const PROJ_VIS_T = 0.1;
 
 const Projectiles = {
   player: [],
@@ -48,6 +51,9 @@ const Projectiles = {
     p.target = null;
     p.retarget = 0;
     p.trailFx = 0.5;
+    p.vox = 0;
+    p.voy = 0;
+    p.vt = 0;
     this.player.push(p);
     return p;
   },
@@ -103,6 +109,7 @@ const Projectiles = {
       if (!p) continue;
       p.age += dt;
       p.life -= dt;
+      if (p.vt > 0) p.vt -= dt;
       if (p.homing > 0 && p.age > 0.05) {
         // steer every step but search the grid only a few times per second or when the target is lost
         let t = p.target;
@@ -255,18 +262,21 @@ const Projectiles = {
     for (let i = 0; i < pl.length; i++) {
       const p = pl[i];
       if (p.x < view.x0 || p.x > view.x1 || p.y < view.y0 || p.y > view.y1) continue;
+      // drawn position: the real one plus the fading offset towards the gun that fired it
+      const k = p.vt > 0 ? p.vt / PROJ_VIS_T : 0;
+      const x = p.x + p.vox * k, y = p.y + p.voy * k;
       const g = Glow.get(p.color);
       const s = p.r * (p.style === 'nova' ? 4.5 : 3.2);
-      ctx.drawImage(g, p.x - s, p.y - s, s * 2, s * 2);
+      ctx.drawImage(g, x - s, y - s, s * 2, s * 2);
       if (p.style === 'bolt' || p.style === 'missile') {
         const sp = Math.hypot(p.vx, p.vy) || 1;
         const tail = p.r * 1.5 + sp * 0.016 * p.len;
-        const tx = p.x - p.vx / sp * tail, ty = p.y - p.vy / sp * tail;
+        const tx = x - p.vx / sp * tail, ty = y - p.vy / sp * tail;
         ctx.strokeStyle = p.color;
         ctx.lineWidth = p.r * 1.2;
         ctx.beginPath();
         ctx.moveTo(tx, ty);
-        ctx.lineTo(p.x, p.y);
+        ctx.lineTo(x, y);
         ctx.stroke();
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = p.r * 0.5;
