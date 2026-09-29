@@ -1515,12 +1515,23 @@ const Game = {
       Hazards.circle(e.x, e.y, 62 + e.r * 1.4, 0.35, 9 * this.enemyDmgScale(), { color: '#ffb627', sound: null, shake: 0 });
     }
 
-    Particles.death(e.x, e.y, e.def.color, e.r);
+    // juice: debris follows the killing blow; elites go down with a white snap and their own sound,
+    // kill sounds climb with the streak (reused options object, no allocation per kill)
+    Particles.death(e.x, e.y, e.def.color, e.r, o.dirX, o.dirY);
     if (e.elite || e.r > 22) {
       Particles.explosion(e.x, e.y, e.r * 2.6, e.def.color);
       this.shake(e.elite ? 0.3 : 0.1);
     }
-    AudioSys.play('enemyDie');
+    if (e.elite) {
+      Particles.impact(e.x, e.y, e.r, e.def.color);
+      this.flash('#ffffff', 0.1);
+      AudioSys.play('eliteDie');
+    } else {
+      const so = AudioSys.opt;
+      so.big = e.r > 20;
+      so.pitch = run.streak;
+      AudioSys.play('enemyDie', so);
+    }
 
     const dxp = DISTRICTS[run.district].xp;
     if (e.xp > 0 && (!e.def.xpChance || Math.random() < e.def.xpChance)) this.dropXp(e.x, e.y, e.xp * dxp);
@@ -1998,7 +2009,10 @@ const Game = {
         this.addXp(k.value * p.stats.xpMult);
         this.pickupPitch = Math.min(24, this.pickupPitch + 1);
         this.pickupPitchT = 0.45;
-        AudioSys.play('pickup', { pitch: this.pickupPitch });
+        AudioSys.opt.pitch = this.pickupPitch;
+        AudioSys.play('pickup', AudioSys.opt);
+        // juice: collect pop in the gem's colour, rate limited inside pop
+        Particles.pop(k.x, k.y, this.gemColors[k.value >= 12 ? 2 : k.value >= 3 ? 1 : 0], k.value >= 12 ? 26 : 18);
         break;
       case 'battery':
         p.heal(Math.max(15, p.stats.maxHp * 0.2));
@@ -2014,11 +2028,16 @@ const Game = {
         run.shardsCollected += k.value;
         FloatText.add(p.x, p.y - 44, '+' + k.value + ' ◆', '#ffc83d', 20, true);
         AudioSys.play('shard');
+        Particles.flash(k.x, k.y, 40, '#ffc83d', 0.2);
+        Particles.ring(k.x, k.y, 8, 70, '#ffc83d', 0.3, 3);
         break;
       case 'chest':
         this.pendingChest++;
         AudioSys.play('chest');
         Particles.burst(k.x, k.y, 30, '#ffb627', 420, 0.6, 7);
+        // juice: the cache bursts open, white snap and a gold shock ring
+        Particles.flash(k.x, k.y, 90, '#ffffff', 0.18);
+        Particles.ring(k.x, k.y, 12, 150, '#ffb627', 0.45, 6);
         break;
     }
   },
@@ -2284,8 +2303,10 @@ const Game = {
       const k = list[i];
       if (k.type !== 'xp' || k.x < v.x0 || k.x > v.x1 || k.y < v.y0 || k.y > v.y1) continue;
       const tier = k.value >= 12 ? 2 : k.value >= 3 ? 1 : 0;
-      const s = this.gemSizes[tier];
-      ctx.drawImage(tier === 2 ? g2 : tier === 1 ? g1 : g0, k.x - s * 2, k.y - s * 2 + Math.sin(t * 4 + k.x * 0.05) * 2, s * 4, s * 4);
+      // juice: gems pop in slightly oversized, then spin (width follows a cosine) and bob; still one image each
+      const s = this.gemSizes[tier] * (k.t < 0.2 ? 0.4 + k.t * 3.6 : 1);
+      const sw = s * (0.45 + 0.55 * Math.abs(Math.cos(t * 3 + k.x * 0.07)));
+      ctx.drawImage(tier === 2 ? g2 : tier === 1 ? g1 : g0, k.x - sw * 2, k.y - s * 2 + Math.sin(t * 4 + k.x * 0.05) * 2, sw * 4, s * 4);
     }
     for (let i = 0; i < list.length; i++) {
       const k = list[i];
@@ -2308,11 +2329,13 @@ const Game = {
         ctx.drawImage(Glow.get('#ffc83d'), k.x - 26, k.y - 26 + bob, 52, 52);
         ctx.globalAlpha = 1;
         ctx.fillStyle = '#fff3c4';
+        // juice: the shard spins like the gems
+        const sw = 9 * (0.3 + 0.7 * Math.abs(Math.cos(t * 2.6 + k.x * 0.07)));
         ctx.beginPath();
         ctx.moveTo(k.x, k.y - 12 + bob);
-        ctx.lineTo(k.x + 9, k.y + bob);
+        ctx.lineTo(k.x + sw, k.y + bob);
         ctx.lineTo(k.x, k.y + 12 + bob);
-        ctx.lineTo(k.x - 9, k.y + bob);
+        ctx.lineTo(k.x - sw, k.y + bob);
         ctx.closePath();
         ctx.fill();
       } else if (k.type === 'chest') {

@@ -60,7 +60,7 @@ Arbeitsgrundlage für Claude-Code-Sessions. Spieleranleitung und Feature-Liste s
 | Basis | `utils` · `i18n` · `input` · `audio` · `saveSystem` · `quality` |
 | Effekte | `particles` (Particles, Glow, FloatText) |
 | Meta | `progression` |
-| Welt & Simulation | `world` · `hazards` · `projectiles` · `player` · `weapons` · `upgrades` · `contracts` · `anomalies` · `enemies` · `bosses` |
+| Welt & Simulation | `world` · `hazards` · `projectiles` · `player` · `weapons` · `chassis` · `armory` · `upgrades` · `contracts` · `anomalies` · `enemies` · `bosses` |
 | Oberfläche | `splash` · `ui` |
 | Orchestrierung | `game` (startet über `window.load` → `Game.boot`) |
 
@@ -94,7 +94,9 @@ Arbeitsgrundlage für Claude-Code-Sessions. Spieleranleitung und Feature-Liste s
 | `js/ui.js` | `UI`: Menüs, Level-up-Karten, HUD (Canvas), Einstellungen, Export/Import; `Icons` für Kartensymbole |
 | `js/player.js` | `Player`: Bewegung, Dash, Fähigkeiten, Schaden; `recalc()` enthält die **Wirkung** aller Upgrades |
 | `js/upgrades.js` | `UPGRADE_DEFS` (Texte, Seltenheit, `req`), Overdrive/Mastery-Generierung, `Upgrades.roll/apply` |
-| `js/weapons.js` | `WEAPON_DEFS`, Klasse `Weapon`, Schussmuster und Evolutionen |
+| `js/weapons.js` | `WEAPON_DEFS`, Klasse `Weapon`, Schussmuster und Evolutionen; Schüsse starten spielerisch wie früher auf der Ziellinie, nur die Darstellung beginnt an der Mündung (`vox/voy/vt`, `tests/muzzle.test.js`) |
+| `js/chassis.js` | Aussehen der Spielfigur: `CHASSIS_DEFS` pro Charakter, 8 Modelle (MK I–VIII ab Stufe 5, 10 … 35), Aufbau-Animation, Deflektorschild; Körper einmal pro Stufe vorgerendert |
+| `js/armory.js` | Waffenmodelle am Chassis (`ARMORY_MOUNTS`, pro Waffe/Stufe/Evolution vorgerendert), Rückstoß und Ladeanzeige live |
 | `js/enemies.js` | `ENEMY_DEFS`, `AI[type]`, `SHAPES[type]`, `Enemies` (Spawn, Separation per Zellliste, gebündeltes Zeichnen) |
 | `js/bosses.js` | `BossBase` + Warden, SwarmMind, Conductor, Halo, NullBoss; `BOSS_DEFS`, `BOSS_CLASSES` |
 | `js/world.js` | `DISTRICTS` (Dauer, Spawn-Tabellen, Events, Elites, Boss), Kartengenerierung pro Bezirk, Boden/Deko/Wetter |
@@ -103,7 +105,7 @@ Arbeitsgrundlage für Claude-Code-Sessions. Spieleranleitung und Feature-Liste s
 | `js/saveSystem.js` | Load/Save, `merge` + `sanitize`, Migrationen, Export/Import-Code |
 | `js/quality.js` | Qualitätsstufen, Power Saver, `Governor`, `Refresh` |
 | `js/i18n.js` | `STRINGS_EN/DE`, `DATA_DE`, `CATS_DE`, `Lang` |
-| `js/splash.js` | Wechselnde Titelsprüche (259 Zeilen `[de, en]`, dynamische Zeilen aus Stats/Uhrzeit, „Bag“-Rotation; ID = Hash des **englischen** Texts) |
+| `js/splash.js` | Wechselnde Titelsprüche (259 Zeilen `[de, en, mood]`, Farbe nach Stimmung, dynamische Zeilen aus Stats/Uhrzeit, „Bag“-Rotation; ID = Hash des **englischen** Texts) |
 | `js/utils.js` | `U` (Mathe), `makeRng(seed)`, `SpatialGrid`, `Coroutine`, `VIEW_W/H`, Fonts, `RARITY` |
 | `tests/` | `helpers.js` (lädt die Scripts in `node:vm`), `*.test.js` für Save, i18n, Upgrades, Kartentexte, Fortsetzen, Nochmal, Import, Aufgeben, Zielen |
 | `jsconfig.json` | Fasst `js/*.js` für den TypeScript-Server zusammen, damit Serena/Editor Verweise über Dateien finden. Keine Typprüfung, kein Build |
@@ -126,7 +128,7 @@ Arbeitsgrundlage für Claude-Code-Sessions. Spieleranleitung und Feature-Liste s
 - graphify-AST sieht keine Methoden in Objektliteralen und keine dateiübergreifenden Aufrufe (braucht eine ergänzende Extraktion).
 
 ## Performance (kein akutes Problem)
-Gemessen bei 1080p, höchster Stufe: CPU p50 1,3–2,1 ms pro Bild in allen Bezirken (Budget bei 120 Hz: 8,3 ms), 27-min-Soak ohne Leck. Potenzial (markiert): Boden als Vektorpfade pro Bild, Spieler-Projektile einzeln gezeichnet, Menü-Skyline (~10 MB) bleibt im Run belegt.
+Gemessen bei 1080p, höchster Stufe: CPU p50 1,3–2,1 ms pro Bild in allen Bezirken (Budget bei 120 Hz: 8,3 ms), 27-min-Soak ohne Leck. Seit 2026-09-29: Boden liegt als Kachel-Atlas vor (~12 MB bei 1080p, Menü-Skyline wird im Run freigegeben), Canvas-Aufrufe pro Bild dadurch 15–30 % weniger. Offen: Boss-Zeichnung kostet seit dem Redesign 2–4× (ca. 1 ms), p95 im Headless-Benchmark schwankt durch das Nachzeichnen von Boden-Kacheln; Spieler-Projektile weiter einzeln gezeichnet.
 
 ---
 
@@ -164,6 +166,7 @@ Gemessen bei 1080p, höchster Stufe: CPU p50 1,3–2,1 ms pro Bild in allen Bezi
 # Zukünftige Planung
 
 ## Nächste Schritte
+0. Story-Kampagne pro Unit umsetzen: Konzept in `docs/story-konzept.md`, Datenschema in `docs/story-datenschema.md` (aus Budgetgründen gestoppt).
 1. CSP in Firefox testen (`file://` und `http://`); in Chrome und Safari/WebKit geprüft, Firefox war nicht installiert. Prüfen: Spiel startet per Doppelklick, keine „Content Security Policy“-Meldungen in der Konsole.
 
 Erledigt am 2026-09-21/22: Splash-Feature, `jsconfig.json`, Tests + CI, Anomalie-Resume, „Nochmal“-Boni, Import-Verlust und -Härtung, Aufgeben im Sieg, `setPlaying`, Benchmark nur mit `?debug` und mit Bezirk 4/5, Bossname im HUD, Export-Hinweis, HP-Zahlen aus `ENEMY_DEFS`, toter Anomalie-Text, `explode`-Duplikat, Ziel blieb am Kartenrand hängen (Kamera-Nachlauf, `tests/aim.test.js`), Content Security Policy.

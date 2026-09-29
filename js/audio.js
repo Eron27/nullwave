@@ -18,6 +18,8 @@ const AudioSys = {
   ducked: false,
   tokens: VOICE_BURST,
   tokenT: 0,
+  // reusable options for sounds played per kill or pickup, so hot paths build no object
+  opt: { big: false, pitch: 0 },
 
   init() {
     if (this.ctx) return true;
@@ -149,6 +151,8 @@ const AudioSys = {
     if (this.vol.master <= 0 || this.vol.sfx <= 0) return;
     const def = SFX[name];
     if (!def) return;
+    // menu sounds (ui*) have their own switch; read live here so no caller can miss it
+    if (name.startsWith('ui') && typeof SaveSystem !== 'undefined' && SaveSystem.data && SaveSystem.data.settings.uiSounds === false) return;
     const now = c.currentTime;
     const gap = def.gap === undefined ? 0.02 : def.gap;
     const last = this.lastPlayed[name];
@@ -215,9 +219,18 @@ const SFX = {
     A.tone({ type: 'square', f: 2600, f2: 2100, dur: 0.05, vol: 0.035, lp: 6000 });
     A.tone({ type: 'triangle', f: 1250, dur: 0.12, vol: 0.04 });
   } },
-  enemyDie: { gap: 0.035, fn: (A) => {
-    A.noise({ filter: 'bandpass', f: 1500, f2: 260, dur: 0.16, vol: 0.09, q: 1.2 });
-    A.tone({ type: 'square', f: 480, f2: 70, dur: 0.12, vol: 0.035, lp: 1600 });
+  // juice: a slight random detune keeps rapid kills from sounding like one looped sample, a streak lifts the pitch
+  // up to half an octave and big frames get a low body
+  enemyDie: { gap: 0.035, fn: (A, o) => {
+    const k = Math.pow(2, (Math.min(40, o.pitch || 0) / 80) + (Math.random() - 0.5) * 0.12);
+    A.noise({ filter: 'bandpass', f: 1500 * k, f2: 260, dur: 0.16, vol: 0.09, q: 1.2 });
+    A.tone({ type: 'square', f: 480 * k, f2: 70, dur: 0.12, vol: 0.035, lp: 1600 });
+    if (o.big) A.tone({ type: 'sine', f: 140, f2: 45, dur: 0.22, vol: 0.18 });
+  } },
+  eliteDie: { gap: 0.1, fn: (A) => {
+    A.tone({ type: 'sine', f: 110, f2: 30, dur: 0.55, vol: 0.42 });
+    A.noise({ f: 4200, f2: 120, dur: 0.45, vol: 0.26 });
+    A.tone({ type: 'triangle', f: 1760, f2: 880, dur: 0.18, vol: 0.06, delay: 0.02 });
   } },
   explosion: { gap: 0.06, fn: (A, o) => {
     const big = o.big ? 1.6 : 1;
@@ -236,9 +249,12 @@ const SFX = {
     A.noise({ filter: 'bandpass', f: 700, f2: 3200, dur: 0.18, vol: 0.14, q: 1.4 });
     A.tone({ type: 'sine', f: 320, f2: 720, dur: 0.1, vol: 0.04 });
   } },
+  // quick successive pickups climb two octaves in semitone steps; every fourth adds a quiet octave sparkle
   pickup: { gap: 0.025, fn: (A, o) => {
     const p = Math.min(24, o.pitch || 0);
-    A.tone({ type: 'sine', f: 880 * Math.pow(2, p / 24), dur: 0.07, vol: 0.035 });
+    const f = 660 * Math.pow(2, p / 12);
+    A.tone({ type: 'sine', f, dur: 0.07, vol: 0.035 });
+    if (p > 0 && p % 4 === 0) A.tone({ type: 'triangle', f: f * 2, dur: 0.09, vol: 0.018, delay: 0.02 });
   } },
   heal: { gap: 0.2, fn: (A) => {
     A.tone({ type: 'sine', f: 520, f2: 1040, dur: 0.28, vol: 0.09 });

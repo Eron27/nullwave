@@ -111,6 +111,7 @@ const Particles = {
 
   update(dt) {
     this.ringCool -= dt;
+    this.popCool -= dt;
     let i = 0;
     while (i < this.count) {
       const p = this.pool[i];
@@ -293,12 +294,13 @@ const Particles = {
     this.sparks(x, y, 8 + radius / 10, '#ffe2b0', null, TAU, radius * 6, 0.32, 2.5);
   },
 
-  // dx, dy: direction of the killing blow, the debris follows it. one glow dot less than before pays for the white core
+  // dx, dy: direction of the killing blow, the debris follows it as streaks, which share one path per bucket. about two
+  // glow dots and shards fewer than before pay for the white core, so a kill costs fewer draw calls than it used to
   death(x, y, color, r, dx, dy) {
     this.flash(x, y, r * 2.2, color, 0.16);
     this.flash(x, y, r * 1.1, '#ffffff', 0.09);
     this.burst(x, y, 4 + r * 0.4, color, 120 + r * 8, 0.45, 3 + r * 0.22);
-    this.shards(x, y, 3 + r * 0.25, color, 180 + r * 6, 0.55, 3 + r * 0.2);
+    this.shards(x, y, 2 + r * 0.22, color, 180 + r * 6, 0.55, 3 + r * 0.2);
     if (dx || dy) this.spray(x, y, 3 + r * 0.15, color, 1, Math.atan2(dy, dx), 1.1, 300 + r * 9, 0.3, 0, 2);
   },
 
@@ -307,6 +309,7 @@ const Particles = {
   // Math.random sequence (seeded benchmark scenes stay the same scenes)
   seed: 0x2f6b1a3d,
   ringCool: 0,
+  popCool: 0,
 
   rnd() {
     let s = this.seed;
@@ -331,7 +334,7 @@ const Particles = {
     }
   },
 
-  // a landed hit: sparks leave the struck side of the target. crits add a white core and, at most every 40 ms, a snap ring
+  // a landed hit: sparks leave the struck side of the target. crits add a white core and, at most every 60 ms, a snap ring
   hit(x, y, dir, color, crit, r) {
     const d = dir === null || dir === undefined ? this.rnd() * TAU : dir;
     const ix = x - Math.cos(d) * r * 0.55, iy = y - Math.sin(d) * r * 0.55;
@@ -340,7 +343,7 @@ const Particles = {
     this.spray(ix, iy, 3, '#ffffff', 1, d + Math.PI, 1.6, 260, 0.16, 0, 1.5);
     this.flash(ix, iy, 10 + r * 0.9, '#ffffff', 0.08);
     if (this.ringCool <= 0) {
-      this.ringCool = 0.04;
+      this.ringCool = 0.06;
       this.ring(x, y, r * 0.5, r * 1.9, '#ffe23d', 0.16, 3);
     }
   },
@@ -354,8 +357,10 @@ const Particles = {
     this.spray(x, y, 10, color, 3, 0, TAU, 420, 0.7, 7, 0);
   },
 
-  // collect pop at the pickup's last spot
+  // collect pop at the pickup's last spot; a magnet pulling hundreds of gems still spawns at most 50 pops a second
   pop(x, y, color, size) {
+    if (this.popCool > 0) return;
+    this.popCool = 0.02;
     this.add(x, y, 0, 0, 0.16, size, color, 0, size * 0.2, 0, 0.9);
   },
 

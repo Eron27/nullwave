@@ -25,6 +25,7 @@ const SaveSystem = {
         master: 0.8,
         music: 0.5,
         sfx: 0.8,
+        uiSounds: true,
         shake: 1,
         damageNumbers: true,
         autoFire: false,
@@ -161,6 +162,7 @@ const SaveSystem = {
     s.master = num(s.master, 0, 1, 0.8);
     s.music = num(s.music, 0, 1, 0.5);
     s.sfx = num(s.sfx, 0, 1, 0.8);
+    s.uiSounds = s.uiSounds !== false;
     s.shake = num(s.shake, 0, 2, 1);
     if (!['auto', 'low', 'medium', 'high'].includes(s.particles)) s.particles = 'auto';
     if (!['auto', 'fixed'].includes(s.qualityMode)) s.qualityMode = 'auto';

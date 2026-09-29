@@ -194,6 +194,8 @@ const UI = {
   upgradeTab: 'systems',
   levelCards: null,
   levelOpenedAt: 0,
+  // juice: last seen hud values and their effect timers, see drawHUD
+  juice: { run: null, level: 0, xp: 0, hp: 0, xpGlow: 0, lvlT: 0, hitT: 0, healT: 0 },
   levelInfo: null,
   modalYes: null,
   transferMode: null,
@@ -214,7 +216,7 @@ const UI = {
       this.action(btn.dataset.action, btn);
     });
     this.root.addEventListener('mouseover', (e) => {
-      const btn = e.target.closest('button, .card, .option, .shop-item');
+      const btn = e.target.closest('button, .card, .option, .shop-item, .char-card:not(.locked)');
       if (btn && btn !== this.lastHover) {
         this.lastHover = btn;
         AudioSys.play('uiHover');
@@ -238,6 +240,16 @@ const UI = {
     const b = this['build_' + name];
     if (b) b.call(this);
     this.lastHover = null;
+    this.enter(this.screens[name]);
+  },
+
+  // menu feel: lists stagger in only when a screen opens, not when a click rebuilds them (css .entering)
+  enter(el) {
+    if (!el) return;
+    clearTimeout(this.enterTimer);
+    for (const k in this.screens) this.screens[k].classList.remove('entering');
+    el.classList.add('entering');
+    this.enterTimer = setTimeout(() => el.classList.remove('entering'), 1300);
   },
 
   hideAll() {
@@ -1099,6 +1111,19 @@ const UI = {
     const cc = p.char.color;
     this.hudText = true;
 
+    // ---- juice: hud reactions (xp gain glow, level-up sweep, hp hit shake and flash, heal flash) ----
+    const jz = this.juice, jdt = g.dt, jst = SaveSystem.data.settings;
+    if (jz.run !== run) { jz.run = run; jz.level = p.level; jz.xp = p.xp; jz.hp = p.hp; jz.xpGlow = 0; jz.lvlT = 0; jz.hitT = 0; jz.healT = 0; }
+    if (p.level > jz.level) jz.lvlT = 0.7;
+    else if (p.xp > jz.xp) jz.xpGlow = Math.min(1, jz.xpGlow + 0.3);
+    if (p.hp < jz.hp - 0.5) jz.hitT = 0.4;
+    else if (p.hp > jz.hp + 0.5) jz.healT = 0.5;
+    jz.level = p.level; jz.xp = p.xp; jz.hp = p.hp;
+    jz.xpGlow = Math.max(0, jz.xpGlow - jdt * 2.5);
+    jz.lvlT = Math.max(0, jz.lvlT - jdt);
+    jz.hitT = Math.max(0, jz.hitT - jdt);
+    jz.healT = Math.max(0, jz.healT - jdt);
+
     // xp bar
     ctx.fillStyle = 'rgba(3,5,14,0.85)';
     ctx.fillRect(0, 0, VIEW_W, 9);
@@ -1109,6 +1134,24 @@ const UI = {
     ctx.globalAlpha = 0.5;
     ctx.fillStyle = '#bff9ff';
     ctx.fillRect(0, 7, VIEW_W * xpF, 2);
+    // bright head at the fill edge, flaring with every gem
+    if (xpF > 0) {
+      ctx.globalAlpha = 0.3 + 0.7 * jz.xpGlow;
+      ctx.fillRect(VIEW_W * xpF - 22, 0, 22, 9);
+      if (jz.xpGlow > 0.05) {
+        ctx.globalAlpha = jz.xpGlow * 0.8;
+        ctx.drawImage(Glow.get('#29e7ff'), VIEW_W * xpF - 34, -30, 68, 68);
+      }
+    }
+    // level-up: the bar flashes white and a light sweep runs across it
+    if (jz.lvlT > 0) {
+      const k = jz.lvlT / 0.7;
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = k * k * Math.max(0.3, jst.flashes);
+      ctx.fillRect(0, 0, VIEW_W, 9);
+      ctx.globalAlpha = k;
+      ctx.drawImage(Glow.get('#bff9ff'), (1 - k) * (VIEW_W + 200) - 200, -60, 200, 130);
+    }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
 
@@ -1130,7 +1173,9 @@ const UI = {
     this.text(ctx, CHASSIS_MK[Chassis.tier(p.level)], 352, 40, 12, '#8fa6c8', 'right', 700, FONT_MONO);
 
     const lowHp = p.hp / st.maxHp < 0.3;
-    const hx = 108, hy = 54, hw = 244, hh = 18;
+    // juice: a hit knocks the bar sideways (screen shake setting) and flashes it (flashes setting)
+    const hitK = jz.hitT / 0.4;
+    const hx = 108 + (hitK > 0 ? Math.sin(jz.hitT * 80) * 5 * hitK * jst.shake : 0), hy = 54, hw = 244, hh = 18;
     ctx.fillStyle = 'rgba(0,0,0,0.65)';
     ctx.fillRect(hx, hy, hw, hh);
     ctx.fillStyle = 'rgba(255,255,255,0.55)';
@@ -1139,6 +1184,14 @@ const UI = {
     ctx.fillRect(hx, hy, hw * U.clamp(p.hp / st.maxHp, 0, 1), hh);
     ctx.fillStyle = 'rgba(255,255,255,0.18)';
     ctx.fillRect(hx, hy, hw * U.clamp(p.hp / st.maxHp, 0, 1), 4);
+    if (hitK > 0 || jz.healT > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = hitK > 0 ? '#ffffff' : '#5dff9a';
+      ctx.globalAlpha = (hitK > 0 ? hitK * hitK * 0.8 : (jz.healT / 0.5) * 0.6) * Math.max(0.3, jst.flashes);
+      ctx.fillRect(hx - 2, hy - 2, hw + 4, hh + 4);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+    }
     this.text(ctx, Math.ceil(p.hp) + ' / ' + st.maxHp, hx + hw - 6, hy + hh / 2 + 1, 12, '#ffffff', 'right', 700, FONT_MONO);
     if (p.shield > 0) this.text(ctx, '◈', hx + 10, hy + hh / 2, 13, '#7ad7ff', 'left', 700);
 

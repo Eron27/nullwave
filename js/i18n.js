@@ -840,6 +840,8 @@ const STRINGS_DE = {
   'card.maxLevel': 'MAX. STUFE',
   'card.evolutionCat': 'Waffenentwicklung',
   'card.evolutionBadge': 'EVOLUTION',
+  // ---- menu feel ----
+  'dom.uiSounds': 'Menü-Sounds',
 };
 
 // translated game data; english stays in the definitions as the fallback

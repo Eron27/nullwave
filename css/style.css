@@ -1117,3 +1117,361 @@ input[type='range']::-moz-range-thumb {
 .tr-next { margin-top: 14px; font-size: 13px; letter-spacing: 1px; color: #9fb6cc; }
 
 /* low effect tiers skip the blur, the game canvas behind it would have to be blurred again every frame */
+
+/* ---------- juice: level-up cards (animation agent) ----------
+   compositor-only: transform, translate/scale/rotate and opacity. hidden screens pause everything (rule at the top) */
+
+.cards { perspective: 1400px; }
+
+/* cards flip in from the table, overshoot a little and settle */
+@keyframes cardIn {
+  0% { translate: 0 110px; scale: 0.72; rotate: x 38deg; opacity: 0; }
+  55% { translate: 0 -10px; scale: 1.035; rotate: x -4deg; opacity: 1; }
+  100% { translate: 0 0; scale: 1; rotate: x 0deg; opacity: 1; }
+}
+
+.screen.active .lvl-title { animation: jzTitleIn 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both, pulseTitle 1.6s ease-in-out 0.5s infinite; }
+@keyframes jzTitleIn {
+  from { scale: 1.7; opacity: 0; }
+  to { scale: 1; opacity: 1; }
+}
+
+/* rarity reveal: rare and better cards light up once as they land */
+.card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at 50% 34%, rgba(255, 255, 255, 0.95), color-mix(in srgb, var(--rc) 70%, transparent) 38%, transparent 78%);
+}
+.card.r-rare::before, .card.r-epic::before, .card.r-legendary::before {
+  animation: jzReveal 0.75s ease-out both;
+  animation-delay: calc(var(--i) * 90ms + 330ms);
+}
+.card.r-legendary::before { animation-duration: 1.1s; }
+@keyframes jzReveal {
+  0% { opacity: 0; }
+  18% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+.card.r-rare .card-shine { animation: shine 1.3s ease-in-out 1 both; animation-delay: calc(var(--i) * 90ms + 520ms); }
+
+/* legendary and evolution cards: slow light rays turning behind the icon */
+.card-icon { position: relative; isolation: isolate; }
+.card.r-legendary .card-icon::after {
+  content: '';
+  position: absolute;
+  inset: -34px;
+  z-index: -1;
+  border-radius: 50%;
+  background: repeating-conic-gradient(rgba(255, 200, 90, 0.34) 0deg 9deg, transparent 9deg 30deg);
+  -webkit-mask: radial-gradient(circle, #000 28%, transparent 68%);
+  mask: radial-gradient(circle, #000 28%, transparent 68%);
+  animation: jzRays 9s linear infinite;
+}
+@keyframes jzRays { to { rotate: 360deg; } }
+
+/* hover: the card lifts and leans in, the icon grows, the key hint lights up */
+.card:hover { transform: translateY(-16px) scale(1.035); }
+.card-icon img { transition: scale 0.2s cubic-bezier(0.2, 1.6, 0.4, 1); }
+.card:hover .card-icon img { scale: 1.14; }
+.card-key { transition: border-color 0.15s, color 0.15s; }
+.card:hover .card-key { border-color: var(--rc); color: #ffffff; }
+
+/* the pick: the chosen card punches up with a flash, the others drop away */
+.card.chosen { animation: jzPick 0.26s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.card.chosen::before { animation: jzPickFlash 0.26s ease-out both; }
+.card.faded { animation: jzDrop 0.24s ease-in both; }
+@keyframes jzPick {
+  0% { scale: 1; }
+  45% { scale: 1.1; }
+  100% { scale: 1.04; }
+}
+@keyframes jzPickFlash {
+  0% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+@keyframes jzDrop {
+  to { translate: 0 60px; opacity: 0; }
+}
+
+/* ---------- menu feel (menu agent) ----------
+   compositor-only animations (translate/scale/rotate/opacity). hidden screens pause everything (rule at the top),
+   .entering is set by UI.show for 1.3 s, so a list rebuilt by a click does not replay its entrance */
+
+/* splash mood colours: --sc text, --sd hard drop shadow, --sg glow */
+.splash { --sc: #ffe066; --sd: #3a2a00; --sg: rgba(255, 200, 61, 0.55); color: var(--sc); text-shadow: 2px 2px 0 var(--sd), 0 0 14px var(--sg); }
+.splash[data-mood="hope"] { --sc: #6dffb8; --sd: #00341f; --sg: rgba(70, 255, 170, 0.5); }
+.splash[data-mood="grim"] { --sc: #c9a0ff; --sd: #22083d; --sg: rgba(165, 100, 255, 0.6); }
+.splash[data-mood="combat"] { --sc: #ff5c70; --sd: #3d0010; --sg: rgba(255, 50, 80, 0.6); }
+.splash[data-mood="lore"] { --sc: #54efff; --sd: #002f3a; --sg: rgba(41, 231, 255, 0.5); }
+.splash[data-mood="tip"] { --sc: #ffae55; --sd: #3d1c00; --sg: rgba(255, 140, 40, 0.5); }
+.splash[data-mood="stats"] { --sc: #ff82d8; --sd: #3a0029; --sg: rgba(255, 60, 180, 0.55); }
+.splash[data-mood="glitch"] { --sc: #f2f7ff; text-shadow: -2px 0 0 rgba(255, 46, 136, 0.9), 2px 0 0 rgba(41, 231, 255, 0.9), 0 0 14px rgba(190, 225, 255, 0.45); }
+
+/* a new line snaps in with a small wobble and a streak of its own colour */
+.splash.pop { animation: nwSplashIn 0.6s cubic-bezier(0.2, 1.3, 0.4, 1) both, splashPulse 0.65s ease-in-out 0.6s infinite alternate; }
+.splash.pop[data-mood="glitch"] { animation: nwSplashIn 0.6s cubic-bezier(0.2, 1.3, 0.4, 1) both, splashPulse 0.65s ease-in-out 0.6s infinite alternate, nwSplashGlitch 3.1s steps(1) 0.9s infinite; }
+.splash::before {
+  content: '';
+  position: absolute;
+  left: -8%;
+  right: -8%;
+  top: 52%;
+  height: 2px;
+  background: var(--sc);
+  box-shadow: 0 0 10px var(--sc);
+  opacity: 0;
+  pointer-events: none;
+}
+.splash.pop::before { animation: nwStreak 0.55s ease-out both; }
+
+@keyframes nwSplashIn {
+  0% { opacity: 0; scale: 0.2; translate: -40% 18px; }
+  50% { opacity: 1; scale: 1.16; translate: -40% -4px; }
+  68% { scale: 0.95; translate: calc(-40% + 3px) 0; }
+  84% { scale: 1.03; translate: calc(-40% - 1px) 0; }
+  100% { opacity: 1; scale: 1; translate: -40% 0; }
+}
+@keyframes nwStreak {
+  0% { opacity: 0.95; scale: 0 1; }
+  45% { opacity: 0.8; scale: 1.1 1; }
+  100% { opacity: 0; scale: 1.25 1; }
+}
+@keyframes nwSplashGlitch {
+  0%, 86%, 100% { translate: -40% 0; opacity: 1; }
+  88% { translate: calc(-40% - 5px) 1px; opacity: 0.75; }
+  90% { translate: calc(-40% + 4px) -1px; }
+  92% { translate: -40% 0; opacity: 0.35; }
+  94% { opacity: 1; }
+}
+
+/* logo: a crt power-on when the title opens, then a slow breathing halo and a rare neon flicker */
+.logo-box::before {
+  content: '';
+  position: absolute;
+  inset: -50px -70px -30px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side at 50% 55%, rgba(41, 231, 255, 0.2), rgba(255, 46, 136, 0.09) 55%, transparent);
+  animation: nwBreath 4.2s ease-in-out infinite alternate;
+}
+.logo { animation: nwFlicker 7.3s steps(1) infinite; }
+.logo-sub { animation: nwFlicker 9.1s steps(1) 2.2s infinite; }
+.title-screen.entering .logo { animation: nwPowerOn 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) backwards, nwFlicker 7.3s steps(1) 0.75s infinite; }
+.title-screen.entering .logo-sub { animation: nwFadeUp 0.5s ease-out 0.35s backwards, nwFlicker 9.1s steps(1) 2.2s infinite; }
+
+@keyframes nwBreath {
+  from { opacity: 0.5; scale: 0.96; }
+  to { opacity: 1; scale: 1.04; }
+}
+@keyframes nwFlicker {
+  0%, 90%, 100% { opacity: 1; }
+  91% { opacity: 0.72; }
+  92% { opacity: 1; }
+  93.5% { opacity: 0.85; }
+}
+@keyframes nwPowerOn {
+  0% { opacity: 0; scale: 1.25 0.02; }
+  35% { opacity: 1; scale: 1.06 0.05; }
+  62% { scale: 0.99 1.08; }
+  100% { opacity: 1; scale: 1 1; }
+}
+@keyframes nwFadeUp {
+  from { opacity: 0; translate: 0 14px; }
+}
+
+/* main menu: buttons slide in one after another, a light sweep runs over PLAY, the arrow nudges forward */
+.title-screen.entering .main-nav > .nav-btn { animation: nwNavIn 0.5s cubic-bezier(0.2, 0.9, 0.2, 1) backwards; animation-delay: calc(var(--n, 0) * 55ms + 250ms); }
+.main-nav > :nth-child(2) { --n: 1; }
+.main-nav > :nth-child(3) { --n: 2; }
+.main-nav > :nth-child(4) { --n: 3; }
+.main-nav > :nth-child(5) { --n: 4; }
+.main-nav > :nth-child(6) { --n: 5; }
+.main-nav > :nth-child(7) { --n: 6; }
+@keyframes nwNavIn {
+  from { opacity: 0; translate: -50px 0; }
+}
+
+.nav-btn { transition: background 0.15s, translate 0.15s, color 0.15s, border-color 0.15s, scale 0.08s; }
+.nav-btn::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 45%;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.16), transparent);
+  translate: -120% 0;
+}
+.nav-btn:hover { text-shadow: 0 0 12px rgba(41, 231, 255, 0.85); box-shadow: inset 0 0 26px rgba(41, 231, 255, 0.16); }
+.nav-btn:hover::after { translate: 330% 0; transition: translate 0.55s ease; }
+.nav-btn:active { scale: 0.975; }
+.nav-btn.continue:hover { text-shadow: 0 0 12px rgba(255, 200, 61, 0.8); }
+.nav-btn.primary::after { animation: nwSheen 4.6s ease-in-out 1.4s infinite; }
+.nav-btn.primary i { animation: nwNudge 1.3s ease-in-out infinite; }
+.nav-btn.primary:hover { box-shadow: inset 0 0 40px rgba(41, 231, 255, 0.3); }
+@keyframes nwSheen {
+  0% { translate: -120% 0; }
+  22%, 100% { translate: 330% 0; }
+}
+@keyframes nwNudge {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 6px 0; }
+}
+
+/* sub screens: a signal sweep runs down once, the heading tunes in, the panels follow each other */
+.screen.menu::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 140px;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(180deg, transparent, rgba(41, 231, 255, 0.05) 70%, rgba(41, 231, 255, 0.45) 98%, transparent);
+}
+.screen.menu.entering::after { animation: nwSweep 0.65s cubic-bezier(0.35, 0.6, 0.3, 1) both; }
+@keyframes nwSweep {
+  0% { opacity: 1; translate: 0 -140px; }
+  80% { opacity: 1; }
+  100% { opacity: 0; translate: 0 900px; }
+}
+
+.screen.menu.entering .screen-head h2 { animation: nwTune 0.55s steps(8) backwards; }
+@keyframes nwTune {
+  0% { opacity: 0; translate: -14px 0; }
+  25% { opacity: 0.9; }
+  37% { opacity: 0.2; translate: 4px 0; }
+  60% { opacity: 1; translate: -2px 0; }
+  75% { opacity: 0.6; }
+  100% { opacity: 1; translate: 0 0; }
+}
+.screen.menu.active > :nth-child(2) { animation-delay: 70ms; }
+.screen.menu.active > :nth-child(3) { animation-delay: 140ms; }
+.play-grid > .panel:nth-child(2), .settings-grid > .panel:nth-child(2) { --n: 2; }
+.play-grid > .panel:nth-child(3), .settings-grid > .panel:nth-child(3) { --n: 4; }
+.screen.menu.entering .play-grid > .panel,
+.screen.menu.entering .settings-grid > .panel { animation: nwItemIn 0.5s cubic-bezier(0.2, 0.9, 0.25, 1) backwards; animation-delay: calc(var(--n, 0) * 45ms + 90ms); }
+
+/* list items: position in the list drives the stagger (and the shimmer offset of buy buttons) */
+.char-list > :nth-child(2), .shop-list > :nth-child(2), .option-list > :nth-child(2) { --n: 1; }
+.char-list > :nth-child(3), .shop-list > :nth-child(3), .option-list > :nth-child(3) { --n: 2; }
+.char-list > :nth-child(4), .shop-list > :nth-child(4), .option-list > :nth-child(4) { --n: 3; }
+.char-list > :nth-child(5), .shop-list > :nth-child(5), .option-list > :nth-child(5) { --n: 4; }
+.char-list > :nth-child(6), .shop-list > :nth-child(6), .option-list > :nth-child(6) { --n: 5; }
+.char-list > :nth-child(7), .shop-list > :nth-child(7), .option-list > :nth-child(7) { --n: 6; }
+.char-list > :nth-child(8), .shop-list > :nth-child(8), .option-list > :nth-child(8) { --n: 7; }
+.shop-list > :nth-child(9), .option-list > :nth-child(9) { --n: 8; }
+.shop-list > :nth-child(10), .option-list > :nth-child(10) { --n: 9; }
+.shop-list > :nth-child(11), .option-list > :nth-child(11) { --n: 10; }
+.shop-list > :nth-child(n+12), .option-list > :nth-child(n+12) { --n: 11; }
+
+@keyframes nwItemIn {
+  from { opacity: 0; translate: 0 24px; scale: 0.97; }
+}
+
+/* character cards: stagger in, lift on hover, a hologram ring turns behind the chosen one, stat bars fill up */
+.screen.entering .char-card { animation: nwCardIn 0.6s cubic-bezier(0.2, 0.9, 0.25, 1) backwards; animation-delay: calc(var(--n, 0) * 85ms + 140ms); }
+@keyframes nwCardIn {
+  from { opacity: 0; translate: 0 46px; scale: 0.93; }
+}
+.char-card { transition: border-color 0.2s, background 0.2s, translate 0.25s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.char-card:not(.locked):hover { translate: 0 -7px; box-shadow: inset 0 0 40px color-mix(in srgb, var(--c) 14%, transparent); }
+.char-card.selected:hover { box-shadow: inset 0 3px 0 var(--c), inset 0 0 40px color-mix(in srgb, var(--c) 14%, transparent); }
+.char-card .portrait { position: relative; }
+.char-card .portrait img { position: relative; transition: scale 0.25s cubic-bezier(0.2, 1.5, 0.4, 1); }
+.char-card:not(.locked):hover .portrait img { scale: 1.08; }
+.char-card .portrait::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 148px;
+  height: 148px;
+  margin: -74px 0 0 -74px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: repeating-conic-gradient(var(--c) 0deg 5deg, transparent 5deg 20deg);
+  -webkit-mask: radial-gradient(circle, transparent 60%, #000 61%, #000 67%, transparent 68%);
+  mask: radial-gradient(circle, transparent 60%, #000 61%, #000 67%, transparent 68%);
+  opacity: 0;
+  scale: 0.8;
+  transition: opacity 0.3s, scale 0.3s;
+}
+.char-card:not(.locked):hover .portrait::before,
+.char-card.selected .portrait::before { opacity: 0.5; scale: 1; animation: nwSpin 14s linear infinite; }
+@keyframes nwSpin { to { rotate: 360deg; } }
+
+/* picking a card rebuilds the list, so the chosen one gets a light sweep of its colour */
+.char-card.selected::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, color-mix(in srgb, var(--c) 30%, transparent) 50%, transparent 70%);
+  translate: -100% 0;
+  animation: nwCardSheen 0.9s ease-out 0.1s both;
+}
+@keyframes nwCardSheen { to { translate: 100% 0; } }
+
+.statbar i { transform-origin: 0 50%; }
+.screen.entering .statbar i { animation: nwBar 0.8s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; animation-delay: calc(var(--n, 0) * 85ms + 380ms); }
+@keyframes nwBar { from { scale: 0 1; } }
+
+/* shop: items stagger in and lift, icons pop on hover, affordable buy buttons shimmer now and then */
+.screen.entering .shop-item:not(.bought) { animation: nwItemIn 0.45s cubic-bezier(0.2, 0.9, 0.25, 1) backwards; animation-delay: calc(var(--n, 0) * 35ms + 120ms); }
+.shop-item { transition: border-color 0.15s, translate 0.2s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.shop-item:hover { translate: 0 -3px; }
+.shop-item img { transition: scale 0.22s cubic-bezier(0.2, 1.6, 0.4, 1), rotate 0.22s; }
+.shop-item:hover img { scale: 1.13; rotate: -5deg; }
+.btn.buy { position: relative; }
+.btn.buy:not(.poor):not(.maxed)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 35%, rgba(255, 225, 130, 0.38) 50%, transparent 65%);
+  translate: -100% 0;
+  animation: nwBuySheen 3.4s ease-in-out infinite;
+  animation-delay: calc(var(--n, 0) * 0.23s + 1s);
+}
+@keyframes nwBuySheen {
+  0% { translate: -100% 0; }
+  28%, 100% { translate: 100% 0; }
+}
+
+/* deploy options */
+.screen.entering .option { animation: nwItemIn 0.45s cubic-bezier(0.2, 0.9, 0.25, 1) backwards; animation-delay: calc(var(--n, 0) * 45ms + 200ms); }
+.option { transition: background 0.15s, border-color 0.15s, translate 0.18s; }
+.option:not(.locked):hover { translate: 4px 0; }
+.option img { transition: scale 0.22s cubic-bezier(0.2, 1.6, 0.4, 1); }
+.option:not(.locked):hover img, .option.selected img { scale: 1.1; }
+.option.selected img { animation: nwPick 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) backwards; }
+@keyframes nwPick { from { scale: 0.7; } }
+
+/* press feedback and glow for the small buttons */
+.btn { transition: background 0.15s, border-color 0.15s, translate 0.15s, opacity 0.15s, scale 0.08s; }
+.btn:not(:disabled):hover { text-shadow: 0 0 10px rgba(41, 231, 255, 0.9); }
+.btn.buy:not(:disabled):hover { text-shadow: 0 0 10px rgba(255, 200, 61, 0.9); }
+.btn:not(:disabled):active, .tab:active, .back:active, .option:not(.locked):active, .seg button:active { scale: 0.96; }
+.tab, .back { transition: background 0.15s, border-color 0.15s, color 0.15s, translate 0.15s, scale 0.08s; }
+.back:hover { translate: -3px 0; text-shadow: 0 0 10px rgba(41, 231, 255, 0.8); }
+.tab:hover { text-shadow: 0 0 10px rgba(41, 231, 255, 0.7); }
+
+/* calm menus for people who ask for less motion: every menu animation jumps to its end state */
+@media (prefers-reduced-motion: reduce) {
+  .screen.menu *,
+  .screen.menu *::before,
+  .screen.menu *::after,
+  .screen.menu::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

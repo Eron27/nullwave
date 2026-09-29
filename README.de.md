@@ -112,8 +112,8 @@ Ein erfüllter Auftrag bringt Datensplitter, Erfahrung, Leben und bei den schwer
 - **8 Waffen**: Energiepistole, Plasmagewehr, Plasma-Schrotflinte, Railgun, Kettenblitz, Kreisende Klingen, Drohnenschwarm, Schwarzloch-Generator – jede mit 5 Stufen und eigener Entwicklung
 - **Über 60 Upgrades** in 4 Seltenheiten (Gewöhnlich, Selten, Episch, Legendär), dazu Meisterschaften und Overdrive-Upgrades
 - **16 Gegnertypen** mit eigenem Verhalten: Verfolgen, Umkreisen, Abstand halten, Ansturm, Scharfschüsse mit Laserwarnung, Frontschilde, Teleportieren, Wiederbeleben, Phasen, Aufspalten und Artillerie
-- **5 Bosse** mit Intro, angekündigten Angriffen, Phasenwechseln und Todessequenz
-- **6 zufällig erzeugte Bezirke** mit eigener Optik, eigenem Wetter und eigener Gegnermischung
+- **5 Bosse** mit Intro, angekündigten Angriffen, Phasenwechseln und Todessequenz, jeder mit eigener animierter Gestalt, die sich mit Phase und Schaden verändert
+- **6 zufällig erzeugte Bezirke** mit eigener Optik, eigenem Wetter und eigener Gegnermischung. Jeder Bezirk gibt allen Gegnern einen eigenen Stil (Schrott, Fabrikstahl, Korrosion, Chrom, Konzernlack, Fleisch-Metall), Gegner sind animiert und Elites haben eigene Varianten
 - **4 spielbare Charaktere**: UNIT-07, KIRA (Sieg über den Wächter), TITAN (Sieg über den Schwarmgeist) und VESPER (Sieg über HALO)
 - **Chassis, das mitwächst**: Jeder Charakter wird ab Stufe 5, 10, 15 … 35 zu einem neuen Modell (MK I bis MK VIII) mit Schulterpanzern, Flossen, Flügeln, Energieadern und am Ende einem Halo. Die Stufen dazwischen leuchten als Punkte um den Kern auf. Jede Waffe sitzt sichtbar am Chassis, wächst mit ihrer Stufe und verwandelt sich bei der Entwicklung
 - **6 aktive Fähigkeiten**: EMP-Stoß, Blinkschlag, Festungsprotokoll, Nanitenschub, Zeitdehnung, Orbitalschlag
@@ -122,7 +122,7 @@ Ein erfüllter Auftrag bringt Datensplitter, Erfahrung, Leben und bei den schwer
 - **8 Signalanomalien** — eine erzwungene Risiko-Entscheidung zu Beginn jedes Bezirks ab dem zweiten
 - **Sieben Stufen für die Effektqualität** von Minimal bis Hoch, dazu AUTO: Das Spiel beobachtet, ob Bilder zu spät kommen, regelt Effekte und Renderauflösung auf langsamen Rechnern in kleinen Schritten herunter und geht wieder hoch, sobald Luft ist
 - **19 Achievements** und eine Statistikseite
-- **Wechselnde Menüsprüche** neben dem Logo: über 250 Sprüche rund ums Spiel, dazu welche aus deinen Rekorden, der Uhrzeit und besonderen Tagen. Keiner wiederholt sich, bevor alle anderen dran waren
+- **Wechselnde Menüsprüche** neben dem Logo: über 250 Sprüche rund ums Spiel, dazu welche aus deinen Rekorden, der Uhrzeit und besonderen Tagen. Keiner wiederholt sich, bevor alle anderen dran waren. Die Farbe zeigt die Stimmung (Tipp, Witz, Kampf, Lore, düster, Hoffnung, Glitch, Rekord). Menü-Sounds lassen sich in den Einstellungen abschalten
 - **Deutsch und Englisch**, automatisch nach Browsersprache, umschaltbar in den Einstellungen
 - **16:9, 21:9 (Ultrawide) oder Fenster füllen**, dazu FPS-Limit und neun Grafikregler inklusive Helligkeit, Leuchten und Renderauflösung
 - Prozedurale Soundeffekte und **adaptive Musik**: achttaktige Akkordfolgen, eine Melodielinie und ein Arrangement, das beim Erkunden ausdünnt und im Gefecht aufmacht

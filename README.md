@@ -115,6 +115,7 @@ Completing one pays Data Shards, experience, health and, on the harder jobs, a S
 - **16 enemy types** with distinct behaviour: pursuit, strafing, ranged spacing, charging, sniping with laser warnings, frontal shields, teleporting, reviving the fallen, phasing, splitting, artillery, latching drains, static sentries and shockwave howlers
 - **5 multi-attack bosses** with introductions, telegraphed attacks, phase transitions and death sequences
 - **6 procedurally generated districts** with their own visuals, weather and enemy mix
+- **Enemies and bosses redrawn**: every district gives all enemies its own style, enemies are animated and elites have their own variants; every boss has its own animated form that changes with phase and damage
 - **4 playable characters**: UNIT-07, KIRA (defeat The Warden), TITAN (defeat The Swarm Mind) and VESPER (defeat HALO)
 - **A chassis that grows with you**: every character turns into a new model at level 5, 10, 15 … 35 (MK I to MK VIII) with shoulder armour, fins, wings, energy veins and finally a halo. The levels between light up as pips around the core. Every weapon sits visibly on the chassis, grows with its level and transforms when it evolves
 - **6 active abilities**: EMP Burst, Blink Strike, Fortress Protocol, Nanite Surge, Time Dilation, Orbital Strike
