@@ -26,7 +26,7 @@ test('the body grows with the model while the hitbox stays', () => {
   assert.equal(p.r, r);
 });
 
-test('a restored level shows its model without the level-up flourish, a real level-up plays it', () => {
+test('a restored level shows its model without the level-up flourish, a real level-up assembles the new model', () => {
   const { run } = load();
   const G = run('Game'), C = run('Chassis'), F = run('FloatText');
   G.startRun();
@@ -35,15 +35,45 @@ test('a restored level shows its model without the level-up flourish, a real lev
   F.list.length = 0;
   C.update(p, G, 1 / 60);
   assert.equal(p.lookLevel, 23);
+  assert.equal(p.morphT, -1);
   assert.equal(F.list.length, 0, 'resume or quick start must not announce a model');
+
+  C.bodyFor(p);
+  const old = C.sprite;
   p.level = 25;
   C.update(p, G, 1 / 60);
   assert.equal(p.lookLevel, 25);
+  assert.ok(p.morphT >= 0, 'the assembly starts');
+  assert.equal(C.held, old, 'the outgoing model stays on screen during the assembly');
+  assert.equal(F.list.length, 0, 'the model announces itself once it is complete');
+  let steps = 0;
+  while (p.morphT >= 0 && steps++ < 200) C.update(p, G, 1 / 60);
+  assert.equal(p.morphT, -1);
+  assert.equal(C.held, null);
   assert.equal(F.list.length, 1);
   assert.match(F.list[0].text, /MK VI\b/);
+
   p.level = 26;
   C.update(p, G, 1 / 60);
-  assert.equal(F.list.length, 1, 'a level inside a model only lights a pip');
+  assert.equal(p.morphT, -1, 'a level inside a model only lights a pip');
+  assert.ok(p.pipT > 0);
+  assert.equal(p.pipIdx, 0);
+  assert.equal(F.list.length, 1);
+});
+
+test('the deflector shield boots up when picked and records where it was broken', () => {
+  const { run } = load();
+  const G = run('Game');
+  G.startRun();
+  const p = G.player;
+  run('Upgrades').apply(p, G, { type: 'passive', id: 'deflector' });
+  assert.equal(p.shield, 1);
+  assert.ok(p.shieldUpT > 0, 'boot-up animation');
+  p.invuln = 0;
+  p.takeDamage(10, { x: p.x + 50, y: p.y });
+  assert.equal(p.shield, 0);
+  assert.ok(p.shieldBreakT > 0, 'shatter animation');
+  assert.ok(Math.abs(p.shieldHitA) < 1e-9, 'the hit came from the right');
 });
 
 test('every operative has a complete chassis design', () => {

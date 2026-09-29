@@ -26,7 +26,7 @@ const UPGRADE_DEFS = {
   deflector: {
     name: 'Deflector Shield', rarity: 'rare', cat: 'Defense', icon: 'shield', max: 3,
     desc: (p) => p.has('deflector') ? 'Your shield recharges 3 seconds faster.' : 'A shield blocks one hit completely. Recharges every 14s.',
-    onPick: (p) => { p.shield = 1; },
+    onPick: (p) => { p.shield = 1; p.shieldUpT = SHIELD_UP_T; },
   },
   static: { name: 'Static Field', rarity: 'rare', cat: 'Elemental', icon: 'shock', max: 3, desc: 'Nearby enemies continuously take electrical damage.' },
   phasedash: { name: 'Phase Dash', rarity: 'rare', cat: 'Mobility', icon: 'dash', max: 3, desc: 'Dashing leaves a trail of damaging energy behind you.' },

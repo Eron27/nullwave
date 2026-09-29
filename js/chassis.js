@@ -12,6 +12,12 @@ const CHASSIS_SS = 3;
 // setLineDash copies its argument, so the halo dash is shared
 const HALO_DASH = [5, 9];
 const HALO_NO_DASH = [];
+// a new model assembles itself: energy gathers (charge), a scan beam rebuilds the body front to back (build),
+// a shockwave marks the finished model (burst), then the fresh plating cools down. times in seconds from the start
+const MORPH_CHARGE = 0.4, MORPH_BUILD = 0.95, MORPH_END = 1.55;
+// shield bubble: boot-up and shatter animations
+const SHIELD_UP_T = 0.6, SHIELD_BREAK_T = 0.5;
+const SHIELD_COLOR = '#7ad7ff';
 
 // a circle as a flat point list, for round parts in the tables below
 function chCircle(x, y, r, n) {
@@ -174,8 +180,12 @@ function chParts(ctx, list, R, fill, edge, lw, blur) {
 }
 
 const Chassis = {
-  // the prerendered body of the current look, rebuilt only when a level changes it
+  // the prerendered body of the current look, rebuilt only when a level changes it; held keeps the previous
+  // model alive while the next one assembles, so at most three canvases exist
   sprite: null,
+  held: null,
+  canvases: [],
+  shieldSprite: null,
 
   tier(level) {
     let t = 0;
@@ -191,18 +201,29 @@ const Chassis = {
   // every model is drawn a little bigger; the hitbox (p.r) stays the same
   scale(tier) { return 1 + 0.05 * tier; },
 
+  // the level the chassis shows: it follows the real level once play resumes after the cards, so a new model
+  // assembles in view instead of popping in behind the level-up screen
+  lookOf(p) { return p.lookLevel >= 0 ? p.lookLevel : p.level; },
+
   // visual body radius in px
-  bodyR(p) { return p.r * this.scale(this.tier(p.level)); },
+  bodyR(p) { return p.r * this.scale(this.tier(this.lookOf(p))); },
 
   def(id) { return Object.hasOwn(CHASSIS_DEFS, id) ? CHASSIS_DEFS[id] : CHASSIS_DEFS.unit07; },
 
   bodyFor(p) {
-    const tier = this.tier(p.level), pips = this.pips(p.level), id = p.char.id;
+    const lv = this.lookOf(p);
+    const tier = this.tier(lv), pips = this.pips(lv), id = p.char.id;
     let s = this.sprite;
     if (s && s.id === id && s.tier === tier && s.pips === pips && s.r === p.r) return s;
     const R = p.r * this.scale(tier);
     const half = Math.ceil(R * 2.6 + 8);
-    const c = s ? s.c : document.createElement('canvas');
+    // reuse a canvas that neither the outgoing look nor a running assembly still shows
+    let c = null;
+    for (const k of this.canvases) if ((!s || k !== s.c) && (!this.held || k !== this.held.c)) { c = k; break; }
+    if (!c) {
+      c = document.createElement('canvas');
+      this.canvases.push(c);
+    }
     c.width = c.height = half * 2 * CHASSIS_SS;
     const ctx = c.getContext('2d');
     ctx.setTransform(CHASSIS_SS, 0, 0, CHASSIS_SS, half * CHASSIS_SS, half * CHASSIS_SS);
@@ -448,7 +469,7 @@ const Chassis = {
 
   // body, thrusters, mounted weapons and glows for one frame
   draw(ctx, p, g) {
-    const t = g.time, tier = this.tier(p.level);
+    const t = g.time, tier = this.tier(this.lookOf(p));
     const R = p.r * this.scale(tier);
     const c = p.char, d = this.def(c.id);
     const spr = this.bodyFor(p);
@@ -475,7 +496,8 @@ const Chassis = {
     ctx.globalAlpha = a0;
     Armory.drawMounted(ctx, p, g, R, 'under');
     const h = spr.half;
-    ctx.drawImage(spr.c, -h, -h, h * 2, h * 2);
+    if (p.morphT >= 0 && this.held) this.drawMorph(ctx, p, spr, R, c, a0);
+    else ctx.drawImage(spr.c, -h, -h, h * 2, h * 2);
     Armory.drawMounted(ctx, p, g, R, 'over');
 
     ctx.globalCompositeOperation = 'lighter';
@@ -492,11 +514,229 @@ const Chassis = {
         ctx.drawImage(tg, d.tips[i] * R - tr, -d.tips[i + 1] * R - tr, tr * 2, tr * 2);
       }
     }
+    if (p.pipT > 0) {
+      // the pip a normal level lights up flares once
+      const k = p.pipT / 0.6, pa = -Math.PI * 0.75 + (p.pipIdx / CHASSIS_PIPS) * TAU, pr = (d.coreR + 0.17) * R;
+      const fs = R * (0.5 + 1.1 * (1 - k));
+      ctx.globalAlpha = a0 * k;
+      ctx.drawImage(Glow.get(c.accent), d.coreX * R + Math.cos(pa) * pr - fs, Math.sin(pa) * pr - fs, fs * 2, fs * 2);
+    }
     if (p.hurtT > 0) {
       ctx.globalAlpha = p.hurtT / 0.3;
       ctx.drawImage(Glow.get('#ff2a55'), -R * 2.2, -R * 2.2, R * 4.4, R * 4.4);
     }
     ctx.restore();
+    if (p.morphT >= 0) this.drawMorphFx(ctx, p, R, c, a0);
+  },
+
+  // the body while a new model assembles, in the local frame. the old model stays behind the scan beam,
+  // the new one appears in front of it and glows while its plating settles
+  drawMorph(ctx, p, spr, R, c, a0) {
+    const m = p.morphT, old = this.held, h = spr.half, oh = old.half;
+    if (m < MORPH_CHARGE) {
+      const k = m / MORPH_CHARGE;
+      ctx.drawImage(old.c, -oh, -oh, oh * 2, oh * 2);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = a0 * 0.7 * k * (0.8 + 0.2 * Math.sin(m * 60));
+      ctx.drawImage(old.c, -oh, -oh, oh * 2, oh * 2);
+    } else if (m < MORPH_BUILD) {
+      const k = U.easeInOut((m - MORPH_CHARGE) / (MORPH_BUILD - MORPH_CHARGE));
+      const ext = Math.max(h, oh), sx = ext - 2 * ext * k;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-ext, -ext, sx + ext, ext * 2);
+      ctx.clip();
+      ctx.drawImage(old.c, -oh, -oh, oh * 2, oh * 2);
+      ctx.restore();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(sx, -ext, ext - sx, ext * 2);
+      ctx.clip();
+      ctx.drawImage(spr.c, -h, -h, h * 2, h * 2);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = a0 * 0.65;
+      ctx.drawImage(spr.c, -h, -h, h * 2, h * 2);
+      ctx.restore();
+      // the scan beam itself
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = a0;
+      ctx.drawImage(Glow.get(c.color), sx - R * 0.5, -ext, R, ext * 2);
+      ctx.strokeStyle = c.accent;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(sx, -ext * 0.85);
+      ctx.lineTo(sx, ext * 0.85);
+      ctx.stroke();
+    } else {
+      const k = (m - MORPH_BUILD) / (MORPH_END - MORPH_BUILD);
+      ctx.drawImage(spr.c, -h, -h, h * 2, h * 2);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = a0 * 0.8 * (1 - k) * (1 - k);
+      ctx.drawImage(spr.c, -h, -h, h * 2, h * 2);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = a0;
+  },
+
+  // world-space part of the assembly: rings gather into the core, then a shockwave leaves the finished model
+  drawMorphFx(ctx, p, R, c, a0) {
+    const m = p.morphT;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineWidth = 2;
+    if (m < MORPH_BUILD) {
+      ctx.strokeStyle = c.color;
+      ctx.beginPath();
+      for (let k = 0; k < 3; k++) {
+        const f = ((m / MORPH_BUILD) * 1.6 + k / 3) % 1;
+        const rr = R * (4.6 - 3.8 * f);
+        ctx.moveTo(p.x + rr, p.y);
+        ctx.arc(p.x, p.y, rr, 0, TAU);
+      }
+      ctx.globalAlpha = a0 * 0.45;
+      ctx.stroke();
+      const cs = R * (1 + 2.2 * Math.min(1, m / MORPH_CHARGE));
+      ctx.globalAlpha = a0 * 0.8;
+      ctx.drawImage(Glow.get(c.accent), p.x - cs, p.y - cs, cs * 2, cs * 2);
+    } else {
+      const k = (m - MORPH_BUILD) / (MORPH_END - MORPH_BUILD);
+      const e = U.easeOutCubic(k);
+      ctx.strokeStyle = c.accent;
+      ctx.globalAlpha = a0 * (1 - k);
+      ctx.lineWidth = 3 * (1 - k) + 1;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, R * (1.2 + 4.5 * e), 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = c.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, R * (1 + 2.6 * e), 0, TAU);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  },
+
+  shieldR(p) {
+    const tier = this.tier(this.lookOf(p));
+    return this.bodyR(p) * (tier >= 6 ? 2.55 : tier >= 4 ? 2.25 : 1.75);
+  },
+
+  // honeycomb energy bubble, bright at the rim and nearly clear in the middle; drawn additively and turned slowly
+  buildShield() {
+    const U0 = 64, SS = 2, half = U0 + 14;
+    const c = document.createElement('canvas');
+    c.width = c.height = half * 2 * SS;
+    const ctx = c.getContext('2d');
+    ctx.setTransform(SS, 0, 0, SS, half * SS, half * SS);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, U0, 0, TAU);
+    ctx.clip();
+    const hs = 8.5, w = hs * Math.sqrt(3);
+    ctx.beginPath();
+    for (let row = -9; row <= 9; row++) {
+      for (let col = -6; col <= 6; col++) {
+        const cx = col * w + (row & 1 ? w / 2 : 0), cy = row * hs * 1.5;
+        for (let k = 0; k < 6; k++) {
+          const a = Math.PI / 6 + (k / 6) * TAU;
+          const x = cx + Math.cos(a) * hs * 0.92, y = cy + Math.sin(a) * hs * 0.92;
+          if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+      }
+    }
+    ctx.strokeStyle = SHIELD_COLOR;
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    const fill = ctx.createRadialGradient(0, 0, U0 * 0.2, 0, 0, U0);
+    fill.addColorStop(0, U.rgba(SHIELD_COLOR, 0));
+    fill.addColorStop(1, U.rgba(SHIELD_COLOR, 0.35));
+    ctx.fillStyle = fill;
+    ctx.fillRect(-U0, -U0, U0 * 2, U0 * 2);
+    ctx.restore();
+    // fresnel: the cells fade towards the middle so the chassis stays readable inside
+    const mask = ctx.createRadialGradient(0, 0, 0, 0, 0, U0);
+    mask.addColorStop(0, 'rgba(0,0,0,0.12)');
+    mask.addColorStop(0.6, 'rgba(0,0,0,0.35)');
+    mask.addColorStop(1, 'rgba(0,0,0,1)');
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.fillStyle = mask;
+    ctx.fillRect(-half, -half, half * 2, half * 2);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.shadowColor = SHIELD_COLOR;
+    ctx.shadowBlur = 8 * SS;
+    ctx.strokeStyle = '#d6f6ff';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, U0, 0, TAU);
+    ctx.stroke();
+    this.shieldSprite = { c, half, unit: U0 };
+    return this.shieldSprite;
+  },
+
+  // deflector shield: the bubble while it holds, a filling arc while it recharges, boot-up and shatter animations
+  drawShield(ctx, p, g) {
+    const t = g.time;
+    const broken = p.shieldBreakT > 0;
+    if (!(p.shield > 0) && !broken && !p.stats.shieldRecharge) return;
+    const SR = this.shieldR(p);
+    ctx.globalCompositeOperation = 'lighter';
+    if (p.shield > 0 || broken) {
+      const sp = this.shieldSprite || this.buildShield();
+      let scale = 1, alpha = 0.45 + 0.1 * Math.sin(t * 2.6);
+      if (broken) {
+        const k = 1 - p.shieldBreakT / SHIELD_BREAK_T;
+        scale = 1 + 0.45 * U.easeOutCubic(k);
+        alpha = 0.9 * (1 - k);
+      } else if (p.shieldUpT > 0) {
+        const k = 1 - p.shieldUpT / SHIELD_UP_T;
+        scale = Math.max(0.05, U.easeOutBack(k));
+        alpha += 0.5 * (1 - k);
+      }
+      const s = (SR * scale) / sp.unit, h = sp.half * s;
+      ctx.globalAlpha = alpha;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(t * 0.25);
+      ctx.drawImage(sp.c, -h, -h, h * 2, h * 2);
+      ctx.restore();
+      if (!broken) {
+        // a glint sweeping round the rim
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = 0.45;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, SR * scale, t * 2.2, t * 2.2 + 0.8);
+        ctx.stroke();
+      } else {
+        // the impact point flares where the hit landed
+        const k = p.shieldBreakT / SHIELD_BREAK_T, is = SR * (0.6 + 0.6 * (1 - k));
+        ctx.globalAlpha = k;
+        ctx.drawImage(Glow.get('#ffffff'), p.x + Math.cos(p.shieldHitA) * SR - is, p.y + Math.sin(p.shieldHitA) * SR - is, is * 2, is * 2);
+      }
+    }
+    if (!(p.shield > 0) && p.stats.shieldRecharge) {
+      // recharging: a faint outline and an arc that fills up towards the next bubble
+      const f = U.clamp(1 - p.shieldCd / p.stats.shieldRecharge, 0, 1);
+      ctx.strokeStyle = SHIELD_COLOR;
+      ctx.lineWidth = 1.5;
+      ctx.globalAlpha = 0.12;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, SR, 0, TAU);
+      ctx.stroke();
+      if (f > 0) {
+        const a1 = -Math.PI / 2 + f * TAU;
+        ctx.globalAlpha = 0.5;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, SR, -Math.PI / 2, a1);
+        ctx.stroke();
+        const ns = 7 + 3 * Math.sin(t * 12);
+        ctx.globalAlpha = 0.9;
+        ctx.drawImage(Glow.get(SHIELD_COLOR), p.x + Math.cos(a1) * SR - ns, p.y + Math.sin(a1) * SR - ns, ns * 2, ns * 2);
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
   },
 
   // exhaust flames behind every nozzle, longer when moving along the aim and during a dash
@@ -590,9 +830,15 @@ const Chassis = {
     if (p.lookLevel < 0) p.lookLevel = p.level;
     if (p.level !== p.lookLevel) {
       const from = this.tier(p.lookLevel), to = this.tier(p.level);
+      // the outgoing model stays on screen until the scan beam has passed it
+      if (to > from) this.held = this.sprite;
       p.lookLevel = p.level;
       this.levelFx(p, g, to > from);
     }
+    if (p.pipT > 0) p.pipT -= dt;
+    if (p.shieldUpT > 0) p.shieldUpT -= dt;
+    if (p.shieldBreakT > 0) p.shieldBreakT -= dt;
+    if (p.morphT >= 0) this.morph(p, g, dt);
     const tier = this.tier(p.level);
     if (tier < 6 || !Particles.quality) return;
     p.lookFx += (p.moving ? 9 : 3) * dt;
@@ -610,16 +856,53 @@ const Chassis = {
   levelFx(p, g, newModel) {
     const c = p.char, R = this.bodyR(p);
     if (!newModel) {
+      p.pipT = 0.6;
+      p.pipIdx = Math.max(0, this.pips(p.level) - 1);
       Particles.ring(p.x, p.y, R, R * 3, c.accent, 0.35, 3);
       return;
     }
-    const tier = this.tier(p.level), d = this.def(c.id);
-    Particles.ring(p.x, p.y, R * 0.8, R * 6, c.color, 0.55, 6);
-    Particles.ring(p.x, p.y, R * 0.5, R * 3.5, tier >= 7 ? d.ascend : '#ffffff', 0.4, 3);
-    Particles.burst(p.x, p.y, 28, c.color, 520, 0.5, 4);
-    FloatText.add(p.x, p.y - R * 2.4, Lang.t('msg.frameUp', { name: c.name, mk: CHASSIS_MK[tier] }), tier >= 7 ? d.ascend : c.color, 22, true);
-    g.shake(0.18);
-    AudioSys.play('portal');
+    // the model announces itself when it is complete, see morph()
+    p.morphT = 0;
+    AudioSys.play('charge');
+  },
+
+  // the assembly timeline: energy is pulled in while charging, the finished model bursts out at MORPH_BUILD
+  morph(p, g, dt) {
+    const before = p.morphT;
+    p.morphT += dt;
+    const c = p.char, R = this.bodyR(p);
+    if (p.morphT < MORPH_CHARGE && Particles.quality) {
+      p.morphFx += 40 * dt;
+      while (p.morphFx >= 1) {
+        p.morphFx -= 1;
+        const a = Math.random() * TAU, d = R * U.rand(3, 4.5);
+        Particles.add(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, -Math.cos(a) * d * 3, -Math.sin(a) * d * 3, 0.3, 3, Math.random() < 0.4 ? '#ffffff' : c.color, 1, 0, 0);
+      }
+    }
+    if (before < MORPH_BUILD && p.morphT >= MORPH_BUILD) {
+      const tier = this.tier(p.level), d = this.def(c.id);
+      const hot = tier >= 7 ? d.ascend : c.accent;
+      Particles.ring(p.x, p.y, R * 0.8, R * 6, c.color, 0.55, 6);
+      Particles.ring(p.x, p.y, R * 0.5, R * 3.5, tier >= 7 ? d.ascend : '#ffffff', 0.4, 3);
+      Particles.burst(p.x, p.y, 28, c.color, 520, 0.5, 4);
+      // sparks fly off the tips of the new model's wings
+      const ca = Math.cos(p.aim), sa = Math.sin(p.aim);
+      for (let i = 0; i < d.tips.length; i += 2) {
+        for (let s = -1; s <= 1; s += 2) {
+          const lx = d.tips[i] * R, ly = d.tips[i + 1] * R * s;
+          const x = p.x + ca * lx - sa * ly, y = p.y + sa * lx + ca * ly;
+          Particles.sparks(x, y, 6, hot, Math.atan2(y - p.y, x - p.x), 0.9, 420, 0.4, 2);
+        }
+      }
+      FloatText.add(p.x, p.y - R * 2.4, Lang.t('msg.frameUp', { name: c.name, mk: CHASSIS_MK[tier] }), tier >= 7 ? d.ascend : c.color, 22, true);
+      g.shake(0.22);
+      g.flash(c.color, 0.1);
+      AudioSys.play('portal');
+    }
+    if (p.morphT >= MORPH_END) {
+      p.morphT = -1;
+      this.held = null;
+    }
   },
 
   // menu portrait of a character in a given model, facing up; the icon canvas spans 64 units

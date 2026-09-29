@@ -66,6 +66,14 @@ class Player {
     // the level the chassis last showed (-1 until the first step, so restored and quick-start levels skip the flourish)
     this.lookLevel = -1;
     this.lookFx = 0;
+    // model assembly (-1 = none), the pip a normal level lit, shield boot-up and shatter, all counting in seconds
+    this.morphT = -1;
+    this.morphFx = 0;
+    this.pipT = 0;
+    this.pipIdx = 0;
+    this.shieldUpT = 0;
+    this.shieldBreakT = 0;
+    this.shieldHitA = 0;
   }
 
   static xpFor(level) {
@@ -180,7 +188,9 @@ class Player {
       this.shieldCd -= dt;
       if (this.shieldCd <= 0) {
         this.shield = 1;
-        Particles.ring(this.x, this.y, this.r + 20, this.r + 6, '#7ad7ff', 0.3, 3);
+        this.shieldUpT = SHIELD_UP_T;
+        const sr = Chassis.shieldR(this);
+        Particles.ring(this.x, this.y, sr * 1.5, sr * 0.9, SHIELD_COLOR, 0.35, 3);
       }
     }
 
@@ -401,9 +411,13 @@ class Player {
       this.shield = 0;
       this.shieldCd = this.stats.shieldRecharge;
       this.invuln = 0.6;
+      this.shieldBreakT = SHIELD_BREAK_T;
+      this.shieldHitA = src && typeof src.x === 'number' ? Math.atan2(src.y - this.y, src.x - this.x) : this.aim;
       AudioSys.play('shieldBreak');
-      Particles.ring(this.x, this.y, this.r, 70, '#7ad7ff', 0.35, 4);
-      Particles.shards(this.x, this.y, 10, '#7ad7ff', 260, 0.5, 5);
+      const sr = Chassis.shieldR(this);
+      Particles.ring(this.x, this.y, sr, sr * 2.2, SHIELD_COLOR, 0.35, 4);
+      Particles.shards(this.x, this.y, 18, SHIELD_COLOR, 320, 0.6, 5);
+      Particles.sparks(this.x + Math.cos(this.shieldHitA) * sr, this.y + Math.sin(this.shieldHitA) * sr, 10, '#ffffff', this.shieldHitA + Math.PI, 1.4, 360, 0.3, 2);
       return true;
     }
     const dmg = Math.max(1, amount * this.stats.dmgTaken * (1 + Anomalies.mod(g, 'playerDmg')) - this.stats.armor);
@@ -465,19 +479,7 @@ class Player {
     Chassis.draw(ctx, this, g);
     const t = g.time, r = this.r;
 
-    if (this.shield > 0) {
-      ctx.strokeStyle = '#7ad7ff';
-      ctx.globalAlpha = 0.7;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([7, 6]);
-      ctx.lineDashOffset = -t * 30;
-      ctx.beginPath();
-      ctx.arc(this.x, this.y, r + 10, 0, TAU);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.lineDashOffset = 0;
-      ctx.globalAlpha = 1;
-    }
+    Chassis.drawShield(ctx, this, g);
     if (this.fortressT > 0) {
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = '#ffb627';
