@@ -489,7 +489,11 @@ const Enemies = {
 
   init() { this.buildSprites(); },
 
-  clear() { this.list.length = 0; },
+  // loadDistrict clears right after generating the new map, the natural moment to swap the district's sprite set
+  clear() {
+    this.list.length = 0;
+    this.ensureSprites();
+  },
 
   spawn(type, x, y, o) {
     o = o || {};
@@ -518,6 +522,12 @@ const Enemies = {
     e.hp = e.maxHp * (o.hpFrac || 1);
     e.baseContact = e.contact;
     if (type === 'wraith') e.st = U.rand(1.5, 2.5);
+    // elite art is baked here, outside the draw pass; spriteSet stays empty in headless tests.
+    // ponytail: an elite the district does not schedule bakes on its first spawn (~10 ms), prebake it in buildSprites if that hitch shows
+    if (elite && this.spriteSet) {
+      this.ensureSprites();
+      if (!this.sprites[d.shape].elite) this.buildElite(d.shape);
+    }
     this.list.push(e);
     return e;
   },
@@ -794,6 +804,7 @@ const Enemies = {
     }
     const n = vis.length;
     if (n === 0) return;
+    this.ensureSprites();
     // tracked locally so a pass only touches the canvas when a value really changes
     let lit = false, ga = 1;
 
@@ -920,8 +931,10 @@ const Enemies = {
     const ma = cam.a, mb = cam.b, mc = cam.c, md = cam.d, me = cam.e, mf = cam.f;
     const sprites = this.sprites;
     for (let i = 0; i < n; i++) {
-      const e = vis[i], d = e.def, spr = sprites[d.shape];
-      let s = e.r / d.r, alpha = 1, x = e.x;
+      const e = vis[i];
+      let spr = sprites[e.def.shape];
+      if (e.elite) spr = spr.elite || this.buildElite(e.def.shape);
+      let s = e.r / spr.r, alpha = 1, x = e.x;
       if (e.type === 'teleporter' && e.state === 'blinkOut') alpha = Math.max(0.05, e.st / 0.6);
       if (e.spawnT > 0) {
         const k = 1 - e.spawnT / 0.45;
@@ -935,7 +948,10 @@ const Enemies = {
       if (ga !== alpha) { ctx.globalAlpha = alpha; ga = alpha; }
       const cos = Math.cos(e.angle) * s, sin = Math.sin(e.angle) * s, y = e.y;
       ctx.setTransform(ma * cos + mc * sin, mb * cos + md * sin, mc * cos - ma * sin, md * cos - mb * sin, ma * x + mc * y + me, mb * x + md * y + mf);
-      ctx.drawImage(e.flash > 0 ? spr.flash : spr.img, spr.off, spr.off, spr.size, spr.size);
+      // two-frame animation, phase-shifted per enemy; frozen bodies hold still
+      const img = e.flash > 0 ? spr.flash
+        : e.freeze > 0 || ((e.t * spr.rate + e.id * 0.37) | 0) % 2 === 0 ? spr.f0 : spr.f1;
+      ctx.drawImage(img, spr.off, spr.off, spr.size, spr.size);
     }
     ctx.setTransform(ma, mb, mc, md, me, mf);
     if (ga !== 1) { ctx.globalAlpha = 1; ga = 1; }
@@ -1038,28 +1054,47 @@ const Enemies = {
     }
   },
 
+  // ---------- sprite sets ----------
+
+  // district id the current set was baked for; stays empty until init, so headless tests never touch a canvas
+  spriteSet: '',
+
+  // two animation frames and a white hit flash per type, in the faction look of the current district.
+  // only that district's set is kept
   buildSprites() {
-    const SS = 2;
-    const make = (shape, r, color, flash) => {
-      const pad = 16;
-      const size = Math.ceil(r * 2.8 + pad * 2);
-      const c = document.createElement('canvas');
-      c.width = c.height = size * SS;
-      const g = c.getContext('2d');
-      g.scale(SS, SS);
-      g.translate(size / 2, size / 2);
-      g.lineJoin = 'round';
-      g.lineCap = 'round';
-      SHAPES[shape](g, r, color, flash);
-      return { c, size };
-    };
+    const dist = World.d, set = dist.id, sprites = {};
     for (const key in ENEMY_DEFS) {
       const d = ENEMY_DEFS[key];
-      const a = make(d.shape, d.r, d.color, false);
-      const b = make(d.shape, d.r, d.color, true);
-      // off is the centred draw offset, so the sprite pass does not halve the size per enemy
-      this.sprites[d.shape] = { img: a.c, flash: b.c, size: a.size, off: -a.size / 2 };
+      if (!sprites[d.shape]) sprites[d.shape] = bakeSprite(d.shape, d.r, d.color, set, false);
     }
+    this.sprites = sprites;
+    this.spriteSet = set;
+    // elites the district schedules are baked now, so no ~10 ms bake lands in a fight. anomalies and contracts
+    // send elite hunters anywhere
+    const lists = [[{ type: 'hunter', elite: true }], dist.surge || []];
+    for (const e of dist.elites || []) lists.push(e.pack);
+    for (const list of lists) {
+      for (const item of list) {
+        if (item.elite && Object.hasOwn(ENEMY_DEFS, item.type) && !sprites[ENEMY_DEFS[item.type].shape].elite) this.buildElite(ENEMY_DEFS[item.type].shape);
+      }
+    }
+  },
+
+  // a string compare per call; the rebuild itself runs once per district change
+  ensureSprites() {
+    if (this.spriteSet && this.spriteSet !== World.d.id) this.buildSprites();
+  },
+
+  // elites get their own art, baked at their real size so the sprite pass draws them unscaled
+  buildElite(shape) {
+    const spr = this.sprites[shape];
+    for (const key in ENEMY_DEFS) {
+      const d = ENEMY_DEFS[key];
+      if (d.shape !== shape) continue;
+      spr.elite = bakeSprite(shape, d.r * 1.4, d.color, this.spriteSet, true);
+      break;
+    }
+    return spr.elite;
   },
 };
 
@@ -1068,278 +1103,1818 @@ function hasHpBar(e) {
   return (e.elite || e.maxHp >= 120 || e.type === 'pylon' || e.type === 'clone') && e.hp < e.maxHp;
 }
 
-function shapeStyle(g, color, flash) {
-  g.fillStyle = flash ? '#ffffff' : U.mix(color, '#000000', 0.82);
-  g.strokeStyle = flash ? '#ffffff' : color;
-  g.lineWidth = 2.2;
-  g.shadowColor = color;
-  g.shadowBlur = flash ? 12 : 9;
+// ---------- enemy art ----------
+// everything below only runs while a sprite is baked (district change, first elite of a type), so it may allocate
+
+const SPRITE_SS = 2;
+const GOLD = '#ffc83d';
+const GOLD_DK = '#6e4508';
+
+// frame swaps per second of the two-frame animation (legs, rotors, flames, pulses)
+const SHAPE_FPS = {
+  crawler: 9, swarm: 14, drone: 18, tank: 7, bomber: 4, sniper: 3, shield: 2.5, teleporter: 5, necro: 3,
+  hunter: 12, mortar: 2, splitter: 3, wraith: 7, pylon: 4, leech: 7, turret: 2, howler: 5, clone: 8,
+};
+
+// how far a shape's art can reach, in body radii, before district add-ons and glow; sizes the bake canvas
+const SHAPE_REACH = { sniper: 2.1, howler: 2.0, clone: 1.5 };
+
+// district factions. every type keeps its silhouette and identity colour; the district picks the material, the
+// outline treatment, the glow hue and the motifs painted around (under), onto (skin, clipped to the hull) and over
+// each body. accent colours come from the district palette in world.js
+const ENEMY_STYLES = {
+  // 01: scrap bots patched from street junk, flickering neon tubes, gang graffiti, wires and bent antennas
+  streets: { mat: 'matte', base: '#1a2140', tint: 0.26, spec: '#aebdff', glow: '', rim: 'broken', under: ['wires', 'antenna'], skin: ['patch', 'graffiti'], over: [] },
+  // 02: heavy riveted plate steel in a dark frame, hazard paint, rust and hot exhausts
+  factory: { mat: 'steel', base: '#4d4036', tint: 0.16, spec: '#ffe2bc', glow: '#ff8a2a', rim: 'frame', under: ['pipes'], skin: ['rust', 'hazard', 'rivets'], over: [] },
+  // 03: corroded hulls with bioluminescent growth, water beads, trailing weed, fins and portholes
+  sublevel: { mat: 'matte', base: '#14403e', tint: 0.18, spec: '#b8f8ff', glow: '#3dd6ff', rim: 'wet', under: ['fins', 'strands'], skin: ['corrosion', 'algae', 'droplets'], over: ['porthole'] },
+  // 04: polished chrome with circuit traces, holo panels, a doubled hologram outline and pixel glitches
+  datacenter: { mat: 'chrome', base: '#3c5056', tint: 0.12, spec: '#f0fdff', glow: '', rim: 'holo', under: [], skin: ['circuit', 'holo'], over: ['pixels'] },
+  // 05: sleek corporate lacquer with pearl trim, swept winglets and a small halo emitter
+  spire: { mat: 'lacquer', base: '#443352', tint: 0.18, spec: '#fff4fb', glow: '#ffd9f2', rim: 'pearl', under: ['halo', 'wings'], skin: ['sheen', 'pinstripe'], over: [] },
+  // 06: corrupted flesh-metal with thorns, veins, glowing void cracks and extra eyes
+  abyss: { mat: 'flesh', base: '#2e0c2a', tint: 0.26, spec: '#ff7ab0', glow: '#b84dff', rim: 'void', under: ['thorns'], skin: ['veins', 'cracks'], over: ['eyes'] },
+};
+
+function hashStr(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
 }
 
-function polyPath(g, pts) {
-  g.beginPath();
-  g.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
-  g.closePath();
+function bakeSprite(shape, r, color, set, elite) {
+  const style = Object.hasOwn(ENEMY_STYLES, set) ? ENEMY_STYLES[set] : ENEMY_STYLES.streets;
+  const dist = DISTRICTS.find(d => d.id === set) || DISTRICTS[0];
+  const rate = SHAPE_FPS[shape] || 0;
+  const raw0 = bakeFrame(shape, r, color, style, dist.pal, 0, elite, set);
+  const raw1 = rate > 0 ? bakeFrame(shape, r, color, style, dist.pal, 1, elite, set) : raw0;
+  // both frames share one square, trimmed to what was really drawn
+  const half = Math.max(spriteReach(raw0), rate > 0 ? spriteReach(raw1) : 0) + 1;
+  const f0 = cropSprite(raw0, half), f1 = rate > 0 ? cropSprite(raw1, half) : f0;
+  const size = (half * 2) / SPRITE_SS;
+  // off is the centred draw offset, so the sprite pass does not halve the size per enemy
+  return { f0, f1, flash: flashSprite(f0), size, off: -size / 2, r, rate, elite: null };
 }
 
-function coreDot(g, x, y, r, color, flash) {
-  g.shadowBlur = 12;
-  g.fillStyle = flash ? '#ffffff' : color;
-  g.beginPath();
-  g.arc(x, y, r, 0, TAU);
-  g.fill();
+function bakeFrame(shape, r, color, style, pal, frame, elite, set) {
+  const S = SPRITE_SS;
+  const side = Math.ceil(r * (SHAPE_REACH[shape] || 1.5) + 8 + Math.max(8, r * 0.6)) * 2 * S;
+  const art = document.createElement('canvas');
+  art.width = art.height = side;
+  const a = art.getContext('2d', { willReadFrequently: true });
+  a.setTransform(S, 0, 0, S, side / 2, side / 2);
+  a.lineJoin = 'round';
+  a.lineCap = 'round';
+  Art.begin(style, pal, color, r, frame, elite, hashStr(set + ':' + shape + (elite ? ':e' : '')), side / 2);
+  SHAPES[shape](a, r, color, frame, elite);
+  const out = document.createElement('canvas');
+  out.width = out.height = side;
+  const o = out.getContext('2d', { willReadFrequently: true });
+  // one soft halo around the whole silhouette gives the neon look without blurring every part
+  o.shadowColor = U.rgba(style.glow ? U.mix(color, style.glow, 0.45) : color, 0.5);
+  o.shadowBlur = 6 * S;
+  o.drawImage(art, 0, 0);
+  return out;
 }
 
-const SHAPES = {
-  crawler(g, r, color, flash) {
-    shapeStyle(g, color, flash);
-    g.beginPath();
-    for (const side of [-1, 1]) {
-      for (const k of [-1, 0, 1]) {
-        g.moveTo(k * r * 0.45, side * r * 0.3);
-        g.lineTo(k * r * 0.65 - r * 0.25, side * r * 1.08);
+// largest distance of a visible pixel from the centre, per axis, in canvas pixels
+function spriteReach(c) {
+  const w = c.width, mid = w / 2;
+  const px = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, w).data;
+  let reach = 0;
+  for (let y = 0; y < w; y++) {
+    const row = y * w * 4;
+    let x0 = -1, x1 = -1;
+    for (let x = 0; x < w; x++) if (px[row + x * 4 + 3] > 3) { x0 = x; break; }
+    if (x0 < 0) continue;
+    for (let x = w - 1; x >= x0; x--) if (px[row + x * 4 + 3] > 3) { x1 = x; break; }
+    reach = Math.max(reach, Math.abs(y + 0.5 - mid), mid - x0, x1 + 1 - mid);
+  }
+  if (reach >= mid - 1) console.warn('enemy sprite touches its bake canvas edge');
+  return Math.ceil(reach);
+}
+
+function cropSprite(raw, half) {
+  const c = document.createElement('canvas');
+  c.width = c.height = half * 2;
+  const o = raw.width / 2 - half;
+  c.getContext('2d').drawImage(raw, o, o, half * 2, half * 2, 0, 0, half * 2, half * 2);
+  return c;
+}
+
+// white over the whole silhouette and halo; a little of the art shows through so the flash keeps its shape
+function flashSprite(src) {
+  const c = document.createElement('canvas');
+  c.width = c.height = src.width;
+  const g = c.getContext('2d');
+  g.drawImage(src, 0, 0);
+  g.globalCompositeOperation = 'source-atop';
+  g.fillStyle = 'rgba(255,255,255,0.86)';
+  g.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+
+function pPoly(r, pts) {
+  const p = new Path2D();
+  p.moveTo(pts[0] * r, pts[1] * r);
+  for (let i = 2; i < pts.length; i += 2) p.lineTo(pts[i] * r, pts[i + 1] * r);
+  p.closePath();
+  return p;
+}
+
+function pEll(x, y, rx, ry, rot) {
+  const p = new Path2D();
+  p.ellipse(x, y, rx, ry, rot || 0, 0, TAU);
+  return p;
+}
+
+function pCirc(x, y, rad) {
+  const p = new Path2D();
+  p.arc(x, y, rad, 0, TAU);
+  return p;
+}
+
+function pLine(pts) {
+  const p = new Path2D();
+  p.moveTo(pts[0], pts[1]);
+  for (let i = 2; i < pts.length; i += 2) p.lineTo(pts[i], pts[i + 1]);
+  return p;
+}
+
+// rounded rectangle by hand, Path2D.roundRect is missing in older browsers
+function pRound(x, y, w, h, rad) {
+  const p = new Path2D();
+  p.moveTo(x + rad, y);
+  p.arcTo(x + w, y, x + w, y + h, rad);
+  p.arcTo(x + w, y + h, x, y + h, rad);
+  p.arcTo(x, y + h, x, y, rad);
+  p.arcTo(x, y, x + w, y, rad);
+  p.closePath();
+  return p;
+}
+
+// regular polygon, first corner at angle a0
+function pNgon(x, y, rad, n, a0) {
+  const p = new Path2D();
+  for (let k = 0; k < n; k++) {
+    const a = a0 + (k / n) * TAU;
+    if (k === 0) p.moveTo(x + Math.cos(a) * rad, y + Math.sin(a) * rad);
+    else p.lineTo(x + Math.cos(a) * rad, y + Math.sin(a) * rad);
+  }
+  p.closePath();
+  return p;
+}
+
+// painting kit for one bake: palette, style and frame of the sprite being drawn
+const Art = {
+  st: null, P: null, f: 0, el: false, r: 0, rng: null, off: 0,
+
+  begin(style, pal, color, r, frame, elite, seed, off) {
+    this.st = style;
+    this.f = frame;
+    this.el = elite;
+    this.r = r;
+    this.off = off;
+    this.rng = makeRng(seed);
+    const b = style.base, t = style.tint;
+    const d = U.mix(b, color, t * 0.55), m = U.mix(U.mix(b, style.spec, 0.08), color, t * 1.1);
+    const l = U.mix(U.mix(b, style.spec, 0.28), color, t * 1.1 + 0.16), l2 = U.mix(l, style.spec, 0.35);
+    this.P = {
+      c: color, d, m, l, h: U.mix(color, '#ffffff', 0.5), w: U.mix(color, '#ffffff', 0.85),
+      tones: [d, m, l, l2],
+      edges: [U.mix(d, '#000000', 0.5), U.mix(m, '#000000', 0.45), U.mix(l, '#000000', 0.4)],
+      spec: style.spec, bevel: U.rgba(style.spec, 0.4), shine: U.mix(l2, style.spec, 0.6),
+      a1: pal.edge, a2: pal.edge2, a3: pal.line,
+    };
+  },
+
+  // outline width grows gently with the body
+  lw(r) { return 0.75 + r * 0.04; },
+
+  glow(ctx, color, b) {
+    ctx.shadowColor = color;
+    ctx.shadowBlur = b * SPRITE_SS;
+  },
+
+  // canvas pixel test for a point in sprite units
+  inside(ctx, path, x, y) {
+    return ctx.isPointInPath(path, x * SPRITE_SS + this.off, y * SPRITE_SS + this.off);
+  },
+
+  // material fill of one body part. lvl 0 hull, 1 armour plate, 2 raised plate
+  fill(ctx, path, x, y, rad, lvl) {
+    const P = this.P, mat = this.st.mat;
+    const lo = P.tones[lvl], hi = P.tones[lvl + 1], edge = P.edges[lvl];
+    let g;
+    if (mat === 'chrome') {
+      // mirror bands read as polished metal
+      g = ctx.createLinearGradient(x - rad * 0.35, y - rad, x + rad * 0.35, y + rad);
+      g.addColorStop(0, edge);
+      g.addColorStop(0.26, hi);
+      g.addColorStop(0.38, P.shine);
+      g.addColorStop(0.5, lo);
+      g.addColorStop(0.78, hi);
+      g.addColorStop(1, edge);
+    } else {
+      g = ctx.createRadialGradient(x + rad * 0.2, y - rad * 0.35, 0, x, y, rad * 1.25);
+      const top = mat === 'flesh' ? U.mix(hi, P.a1, 0.3) : U.mix(hi, P.spec, mat === 'lacquer' ? 0.35 : 0.18);
+      g.addColorStop(0, top);
+      g.addColorStop(0.3, hi);
+      g.addColorStop(0.72, lo);
+      g.addColorStop(1, edge);
+    }
+    ctx.fillStyle = g;
+    ctx.fill(path);
+    ctx.save();
+    ctx.clip(path);
+    // soft specular spot, stronger on lacquer and chrome
+    const k = mat === 'matte' || mat === 'flesh' ? 0.12 : 0.22;
+    const sx = x - rad * 0.05, sy = y - rad * 0.5;
+    const hl = ctx.createRadialGradient(sx, sy, 0, sx, sy, rad * 0.6);
+    hl.addColorStop(0, U.rgba(P.spec, k));
+    hl.addColorStop(1, U.rgba(P.spec, 0));
+    ctx.fillStyle = hl;
+    ctx.fillRect(sx - rad * 0.6, sy - rad * 0.6, rad * 1.2, rad * 1.2);
+    // bevel: a light band just inside the outline
+    ctx.strokeStyle = P.bevel;
+    ctx.lineWidth = lvl ? 1.3 : 1.6;
+    ctx.stroke(path);
+    ctx.restore();
+  },
+
+  // neon outline in the identity colour; the district decides how the tube is mounted. gold and accent rims stay plain
+  rim(ctx, path, w, color) {
+    const P = this.P;
+    let glow = color || P.c;
+    if (!color || color === P.c) {
+      color = P.c;
+      switch (this.st.rim) {
+        case 'frame':
+          // a heavy steel frame round a thinner tube
+          ctx.strokeStyle = '#17120f';
+          ctx.lineWidth = w * 2.7;
+          ctx.stroke(path);
+          ctx.strokeStyle = U.rgba(P.spec, 0.4);
+          ctx.lineWidth = w * 1.7;
+          ctx.stroke(path);
+          ctx.strokeStyle = '#2a211b';
+          ctx.lineWidth = w * 1.1;
+          ctx.stroke(path);
+          w *= 0.7;
+          break;
+        case 'broken':
+          // a flickering tube with dead stretches; a dim line keeps the outline whole
+          this.stroke(ctx, path, U.rgba(color, 0.22), w, 0);
+          ctx.setLineDash([w * 7, w * 2.6, w * 2.5, w * 2, w * 10, w * 3]);
+          break;
+        case 'holo':
+          // hologram doubling: an accent ghost offset from a crisp line
+          ctx.save();
+          ctx.translate(0.9, 0.9);
+          this.stroke(ctx, path, U.rgba(P.a1, 0.7), w * 0.6, 2);
+          ctx.restore();
+          w *= 0.85;
+          break;
+        case 'pearl':
+          // pearl trim on both sides of the tube
+          ctx.strokeStyle = 'rgba(255,246,252,0.95)';
+          ctx.lineWidth = w * 2.1;
+          ctx.stroke(path);
+          ctx.strokeStyle = 'rgba(60,40,70,0.9)';
+          ctx.lineWidth = w * 1.2;
+          ctx.stroke(path);
+          w *= 0.75;
+          break;
+        case 'wet':
+          ctx.save();
+          ctx.translate(-0.5, -0.6);
+          this.stroke(ctx, path, 'rgba(210,252,255,0.75)', w * 0.45, 0);
+          ctx.restore();
+          break;
+        case 'void':
+          // scorched edge and a violet bleed round the tube
+          ctx.strokeStyle = 'rgba(24,0,16,0.95)';
+          ctx.lineWidth = w * 2.5;
+          ctx.stroke(path);
+          glow = P.a1;
+          break;
       }
     }
-    g.stroke();
-    g.beginPath();
-    g.ellipse(0, 0, r * 0.95, r * 0.68, 0, 0, TAU);
-    g.fill();
-    g.stroke();
-    g.beginPath();
-    g.moveTo(r * 0.7, -r * 0.3); g.lineTo(r * 1.3, -r * 0.08);
-    g.moveTo(r * 0.7, r * 0.3); g.lineTo(r * 1.3, r * 0.08);
-    g.stroke();
-    coreDot(g, r * 0.42, 0, r * 0.2, color, flash);
+    this.glow(ctx, glow, 2.2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w;
+    ctx.stroke(path);
+    ctx.shadowBlur = 0;
+    ctx.setLineDash(NO_DASH);
   },
-  swarm(g, r, color, flash) {
-    shapeStyle(g, color, flash);
-    polyPath(g, [[r * 1.25, 0], [-r * 0.8, r * 0.85], [-r * 0.35, 0], [-r * 0.8, -r * 0.85]]);
-    g.fill();
-    g.stroke();
-    coreDot(g, 0, 0, r * 0.22, color, flash);
+
+  stroke(ctx, path, color, w, glow) {
+    if (glow) this.glow(ctx, color, glow);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w;
+    ctx.stroke(path);
+    ctx.shadowBlur = 0;
   },
-  drone(g, r, color, flash) {
-    shapeStyle(g, color, flash);
-    g.beginPath();
-    g.arc(0, 0, r * 0.75, 0, TAU);
-    g.fill();
-    g.stroke();
-    for (const s of [-1, 1]) {
-      g.beginPath();
-      g.arc(0, s * r * 0.98, r * 0.36, 0, TAU);
-      g.stroke();
+
+  // engraved panel line: dark cut with a thin lit lip beside it
+  groove(ctx, path, w) {
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+    ctx.lineWidth = w || 1.1;
+    ctx.stroke(path);
+    ctx.save();
+    ctx.translate(0.45, 0.55);
+    ctx.strokeStyle = this.P.bevel;
+    ctx.lineWidth = (w || 1.1) * 0.5;
+    ctx.stroke(path);
+    ctx.restore();
+  },
+
+  // emissive light; k below 1 dims it for the off frame of a pulse
+  lamp(ctx, x, y, rad, color, k) {
+    color = color || this.P.c;
+    if (k === undefined) k = 1;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+    g.addColorStop(0, k > 0.7 ? '#ffffff' : U.mix(color, '#ffffff', 0.4));
+    g.addColorStop(0.45, U.mix(color, '#ffffff', 0.45 * k));
+    g.addColorStop(1, k >= 1 ? color : U.mix(color, '#000000', 0.55 * (1 - k)));
+    this.glow(ctx, color, rad * (0.8 + 1.6 * k) + 1);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, rad, 0, TAU);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  },
+
+  // mechanical limb: dark casing, lit core and a neon line along it
+  limb(ctx, path, w, color) {
+    const P = this.P;
+    ctx.strokeStyle = P.edges[0];
+    ctx.lineWidth = w;
+    ctx.stroke(path);
+    ctx.strokeStyle = P.l;
+    ctx.lineWidth = w * 0.5;
+    ctx.stroke(path);
+    this.stroke(ctx, path, color || P.c, Math.max(0.6, w * 0.22), 2);
+  },
+
+  leg(ctx, hx, hy, kx, ky, fx, fy, lw) {
+    const P = this.P;
+    this.limb(ctx, pLine([hx, hy, kx, ky, fx, fy]), lw * 1.7);
+    ctx.fillStyle = P.tones[2];
+    ctx.beginPath();
+    ctx.arc(kx, ky, lw * 0.75, 0, TAU);
+    ctx.fill();
+    this.lamp(ctx, fx, fy, lw * 0.55, P.c, 0.8);
+  },
+
+  // cone spike from a base centre pointing along a; two shaded halves read as a 3d spike
+  spike(ctx, x, y, a, len, w, tip) {
+    const P = this.P, ca = Math.cos(a), sa = Math.sin(a);
+    const tx = x + ca * len, ty = y + sa * len, nx = -sa * w, ny = ca * w;
+    ctx.fillStyle = P.tones[2];
+    ctx.fill(pLine([x + nx, y + ny, tx, ty, x, y]));
+    ctx.fillStyle = P.edges[1];
+    ctx.fill(pLine([x - nx, y - ny, tx, ty, x, y]));
+    const edge = pLine([x + nx, y + ny, tx, ty, x - nx, y - ny]);
+    this.stroke(ctx, edge, tip || P.c, 0.8, 2);
+  },
+
+  flame(ctx, x, y, len, w, color) {
+    const g = ctx.createLinearGradient(x, y, x - len, y);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.22, U.mix(color, '#ffffff', 0.45));
+    g.addColorStop(0.6, U.rgba(color, 0.55));
+    g.addColorStop(1, U.rgba(color, 0));
+    this.glow(ctx, color, 4);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(x + 0.5, y - w);
+    ctx.quadraticCurveTo(x - len * 0.35, y - w * 0.95, x - len, y);
+    ctx.quadraticCurveTo(x - len * 0.35, y + w * 0.95, x + 0.5, y + w);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  },
+
+  // shifts one horizontal strip of what is drawn so far, a pixel-level glitch
+  glitch(ctx, y0, h, dx) {
+    const S = SPRITE_SS, W = ctx.canvas.width;
+    const py = Math.max(0, Math.round(y0 * S + this.off)), ph = Math.max(1, Math.round(h * S));
+    const strip = ctx.getImageData(0, py, W, ph);
+    ctx.clearRect(0, py, W, ph);
+    ctx.putImageData(strip, Math.round(dx * S), py);
+  },
+
+  under(ctx, A) {
+    const l = this.st.under;
+    for (let i = 0; i < l.length; i++) ENEMY_FX[l[i]](ctx, A, this.P, this.rng, this.f);
+  },
+
+  skin(ctx, A) {
+    const l = this.st.skin;
+    ctx.save();
+    ctx.clip(A.hull);
+    for (let i = 0; i < l.length; i++) ENEMY_FX[l[i]](ctx, A, this.P, this.rng, this.f);
+    ctx.restore();
+  },
+
+  over(ctx, A) {
+    const l = this.st.over;
+    for (let i = 0; i < l.length; i++) ENEMY_FX[l[i]](ctx, A, this.P, this.rng, this.f);
+  },
+};
+
+// district motifs. A is the anchor of the main hull: path, centre x/y, radius, ellipse rx/ry, rear x, half width.
+// random picks are drawn in the same order for both frames, so a motif never jumps between them
+const ENEMY_FX = {
+  // ---- 01 streets ----
+  wires(ctx, A, P, rng, f) {
+    for (let k = 0; k < 2; k++) {
+      const s = k ? 1 : -1;
+      const y0 = A.y + s * A.wid * rng.range(0.15, 0.4);
+      const x1 = A.rear - A.rad * rng.range(0.3, 0.5), y1 = y0 + s * A.rad * rng.range(0.12, 0.35);
+      const bend = A.rad * rng.range(0.2, 0.35);
+      const p = new Path2D();
+      p.moveTo(A.rear + A.rad * 0.3, y0);
+      p.quadraticCurveTo((A.rear + x1) / 2, y0 + s * bend * (f ? 1 : -0.3), x1, y1);
+      ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+      ctx.lineWidth = 1.7;
+      ctx.stroke(p);
+      Art.stroke(ctx, p, k ? P.a1 : P.a2, 0.8, 2);
+      if ((k + f) & 1) Art.lamp(ctx, x1, y1, 0.9, P.a2, 1);
     }
-    coreDot(g, r * 0.4, 0, r * 0.22, color, flash);
   },
-  tank(g, r, color, flash) {
-    shapeStyle(g, color, flash);
-    g.fillRect(-r, -r, r * 2, r * 0.45);
-    g.strokeRect(-r, -r, r * 2, r * 0.45);
-    g.fillRect(-r, r * 0.55, r * 2, r * 0.45);
-    g.strokeRect(-r, r * 0.55, r * 2, r * 0.45);
-    g.fillRect(-r * 0.78, -r * 0.62, r * 1.56, r * 1.24);
-    g.strokeRect(-r * 0.78, -r * 0.62, r * 1.56, r * 1.24);
-    g.beginPath();
-    g.arc(0, 0, r * 0.45, 0, TAU);
-    g.fill();
-    g.stroke();
-    g.fillRect(r * 0.2, -r * 0.13, r * 0.95, r * 0.26);
-    g.strokeRect(r * 0.2, -r * 0.13, r * 0.95, r * 0.26);
-    coreDot(g, 0, 0, r * 0.16, color, flash);
+
+  // a bent scavenged antenna with a blinking tip
+  antenna(ctx, A, P, rng, f) {
+    const s = rng.chance(0.5) ? 1 : -1;
+    const x0 = A.x - A.rx * rng.range(0.2, 0.45), y0 = A.y + s * A.ry * 0.45;
+    const x1 = x0 - A.rad * rng.range(0.35, 0.55), y1 = A.y + s * (A.wid + A.rad * rng.range(0.25, 0.45));
+    const x2 = x1 - A.rad * rng.range(0.25, 0.4), y2 = y1 + s * A.rad * 0.08;
+    const p = pLine([x0, y0, x1, y1, x2, y2]);
+    ctx.strokeStyle = '#05060c';
+    ctx.lineWidth = Math.max(1.4, A.rad * 0.12);
+    ctx.stroke(p);
+    Art.stroke(ctx, p, P.shine, Math.max(0.6, A.rad * 0.05), 0);
+    Art.lamp(ctx, x2, y2, Math.max(0.8, A.rad * 0.08), P.a1, f ? 1 : 0.3);
   },
-  bomber(g, r, color, flash) {
-    shapeStyle(g, color, flash);
-    g.beginPath();
+
+  patch(ctx, A, P, rng) {
+    const w = A.rx * rng.range(0.6, 0.8), h = A.ry * rng.range(0.5, 0.65);
+    const x = A.x - A.rx * rng.range(0.05, 0.35), y = A.y + A.ry * rng.range(-0.35, 0.35), a = rng.range(-0.4, 0.4);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(a);
+    ctx.fillStyle = U.mix(P.tones[1], P.a2, 0.2);
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+    ctx.strokeRect(-w / 2, -h / 2, w, h);
+    ctx.strokeStyle = U.rgba(P.a2, 0.45);
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(-w / 2 + 0.7, -h / 2 + 0.7);
+    ctx.lineTo(w / 2 - 0.7, -h / 2 + 0.7);
+    ctx.stroke();
+    const rv = Math.max(0.5, A.rad * 0.045), ix = w / 2 - rv * 2, iy = h / 2 - rv * 2;
+    ctx.fillStyle = P.spec;
+    for (let k = 0; k < 4; k++) {
+      ctx.beginPath();
+      ctx.arc(k & 1 ? ix : -ix, k & 2 ? iy : -iy, rv, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  },
+
+  graffiti(ctx, A, P, rng) {
+    const a = rng.range(0.6, 1.05) * (rng.chance(0.5) ? 1 : -1);
+    const ox = A.x + A.rx * rng.range(-0.2, 0.3), w = Math.max(1.2, A.rad * 0.17), L = A.rad * 1.4;
+    ctx.save();
+    ctx.translate(ox, A.y);
+    ctx.rotate(a);
+    ctx.globalAlpha = 0.85;
+    Art.stroke(ctx, pLine([-L, 0, L, 0]), P.a1, w, 3);
+    Art.stroke(ctx, pLine([-L, w * 1.7, L, w * 1.7]), P.a2, w * 0.55, 2);
+    // a sprayed tag zigzag
+    Art.stroke(ctx, pLine([-w * 3, -w * 2.2, -w, -w * 3.6, w, -w * 2.2, w * 3, -w * 3.6]), P.a2, Math.max(0.6, w * 0.4), 1.5);
+    ctx.restore();
+  },
+
+  // ---- 02 factory ----
+  rust(ctx, A, P, rng) {
+    for (let k = 0; k < 3; k++) {
+      const x = A.x + A.rx * rng.range(-0.8, 0.7), y = A.y + A.ry * rng.range(-0.8, 0.8), rr = A.rad * rng.range(0.22, 0.4);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rr);
+      g.addColorStop(0, 'rgba(160,72,24,0.6)');
+      g.addColorStop(0.55, 'rgba(118,48,16,0.32)');
+      g.addColorStop(1, 'rgba(90,36,10,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+      ctx.fillStyle = 'rgba(214,120,50,0.55)';
+      for (let j = 0; j < 4; j++) ctx.fillRect(x + rng.range(-0.6, 0.6) * rr, y + rng.range(-0.6, 0.6) * rr, 0.8, 0.8);
+    }
+  },
+
+  hazard(ctx, A, P) {
+    const x0 = A.rear - 1, bw = Math.max(3.5, A.rad * 0.6), H = A.wid * 1.3 + A.rad * 0.3;
+    const sw = Math.max(2, A.rad * 0.22);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x0, A.y - H, bw, H * 2);
+    ctx.clip();
+    ctx.fillStyle = '#17110a';
+    ctx.fillRect(x0, A.y - H, bw, H * 2);
+    ctx.fillStyle = P.a3;
+    ctx.beginPath();
+    for (let y = A.y - H - bw; y < A.y + H; y += sw * 2) {
+      ctx.moveTo(x0, y);
+      ctx.lineTo(x0 + bw, y + bw);
+      ctx.lineTo(x0 + bw, y + bw + sw);
+      ctx.lineTo(x0, y + sw);
+      ctx.closePath();
+    }
+    ctx.globalAlpha = 0.85;
+    ctx.fill();
+    ctx.restore();
+    Art.groove(ctx, pLine([x0 + bw, A.y - H, x0 + bw, A.y + H]), 1.2);
+  },
+
+  rivets(ctx, A, P) {
+    const n = Math.max(6, Math.min(14, Math.round(A.rad * 0.6))), rv = Math.max(0.6, A.rad * 0.065);
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * TAU + 0.3;
+      const x = A.x + Math.cos(a) * A.rx * 0.8, y = A.y + Math.sin(a) * A.ry * 0.8;
+      if (!Art.inside(ctx, A.hull, x, y)) continue;
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.beginPath();
+      ctx.arc(x + 0.35, y + 0.4, rv * 1.15, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = P.shine;
+      ctx.beginPath();
+      ctx.arc(x, y, rv, 0, TAU);
+      ctx.fill();
+    }
+  },
+
+  pipes(ctx, A, P, rng, f) {
+    const w = Math.max(1.5, A.rad * 0.17);
+    for (let s = -1; s <= 1; s += 2) {
+      const y = A.y + s * A.wid * 0.45, x0 = A.rear + A.rad * 0.35, x1 = A.rear - A.rad * 0.45;
+      const g = ctx.createLinearGradient(0, y - w, 0, y + w);
+      g.addColorStop(0, '#1a1410');
+      g.addColorStop(0.35, '#8c7a66');
+      g.addColorStop(1, '#120d0a');
+      ctx.fillStyle = g;
+      ctx.fillRect(x1, y - w, x0 - x1, w * 2);
+      ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+      ctx.lineWidth = 0.8;
+      ctx.strokeRect(x1, y - w, x0 - x1, w * 2);
+      // collar and a glowing mouth
+      ctx.fillStyle = '#3a2f26';
+      ctx.fillRect(x1 + (x0 - x1) * 0.4, y - w * 1.2, w * 0.7, w * 2.4);
+      ctx.fillStyle = '#050302';
+      ctx.beginPath();
+      ctx.ellipse(x1, y, w * 0.45, w * 0.85, 0, 0, TAU);
+      ctx.fill();
+      Art.lamp(ctx, x1, y, w * 0.55, P.a1, f ? 1 : 0.55);
+    }
+  },
+
+  // ---- 03 sublevel ----
+  corrosion(ctx, A, P, rng) {
+    for (let k = 0; k < 9; k++) {
+      const x = A.x + A.rx * rng.range(-0.9, 0.9), y = A.y + A.ry * rng.range(-0.9, 0.9), rr = A.rad * rng.range(0.06, 0.16);
+      ctx.fillStyle = k & 1 ? 'rgba(70,170,150,0.3)' : 'rgba(10,40,40,0.5)';
+      ctx.beginPath();
+      ctx.ellipse(x, y, rr * 1.3, rr, rng.range(0, 3), 0, TAU);
+      ctx.fill();
+    }
+  },
+
+  algae(ctx, A, P, rng, f) {
+    const s = rng.chance(0.5) ? 1 : -1, ang = s * rng.range(1.9, 2.6);
+    const cx = A.x + Math.cos(ang) * A.rx * 0.75, cy = A.y + Math.sin(ang) * A.ry * 0.75, cr = A.rad * 0.38;
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, cr);
+    g.addColorStop(0, 'rgba(40,110,50,0.8)');
+    g.addColorStop(1, 'rgba(20,60,30,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(cx - cr, cy - cr, cr * 2, cr * 2);
+    for (let k = 0; k < 6; k++) {
+      const x = cx + rng.range(-0.6, 0.6) * cr, y = cy + rng.range(-0.6, 0.6) * cr, rr = Math.max(0.55, A.rad * rng.range(0.035, 0.07));
+      Art.lamp(ctx, x, y, rr, P.a2, (k + f) & 1 ? 1 : 0.5);
+    }
+  },
+
+  droplets(ctx, A, P, rng) {
+    for (let k = 0; k < 4; k++) {
+      const x = A.x + A.rx * rng.range(-0.6, 0.6), y = A.y + A.ry * rng.range(-0.6, 0.6), rr = Math.max(0.6, A.rad * rng.range(0.05, 0.09));
+      ctx.fillStyle = 'rgba(0,10,20,0.45)';
+      ctx.beginPath();
+      ctx.arc(x + rr * 0.3, y + rr * 0.35, rr, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(200,250,255,0.75)';
+      ctx.beginPath();
+      ctx.arc(x - rr * 0.25, y - rr * 0.3, rr * 0.45, 0, TAU);
+      ctx.fill();
+    }
+  },
+
+  fins(ctx, A, P, rng, f) {
+    for (let s = -1; s <= 1; s += 2) {
+      const bx = A.x - A.rad * 0.1, by = A.y + s * A.wid * 0.75;
+      const tx = A.x - A.rad * 1.05, ty = A.y + s * (A.wid + A.rad * (f ? 0.62 : 0.5));
+      const rx = A.x - A.rad * 0.7, ry = A.y + s * A.wid * 0.5;
+      const fin = pLine([bx, by, tx, ty, rx, ry]);
+      fin.closePath();
+      ctx.fillStyle = U.rgba(P.a1, 0.4);
+      ctx.fill(fin);
+      for (let k = 1; k <= 2; k++) {
+        const q = k / 3;
+        Art.stroke(ctx, pLine([bx + (rx - bx) * q, by + (ry - by) * q, tx, ty]), U.rgba(P.a1, 0.55), 0.6, 0);
+      }
+      Art.stroke(ctx, fin, U.rgba(P.a1, 0.9), 0.8, 2);
+    }
+  },
+
+  // weed trailing from the stern, swaying between frames
+  strands(ctx, A, P, rng, f) {
+    for (let k = 0; k < 3; k++) {
+      const y0 = A.y + A.wid * (k - 1) * 0.45, L = A.rad * rng.range(0.55, 0.9), sw = A.rad * rng.range(0.12, 0.22) * (f ? 1 : -1) * (k & 1 ? -1 : 1);
+      const x0 = A.rear + A.rad * 0.2, x1 = A.rear - L;
+      const p = new Path2D();
+      p.moveTo(x0, y0);
+      p.bezierCurveTo(x0 - L * 0.4, y0 + sw, x0 - L * 0.7, y0 - sw, x1, y0 + sw * 0.5);
+      ctx.strokeStyle = 'rgba(8,30,20,0.9)';
+      ctx.lineWidth = Math.max(1.3, A.rad * 0.1);
+      ctx.stroke(p);
+      Art.stroke(ctx, p, U.rgba(P.a2, 0.6), Math.max(0.5, A.rad * 0.04), 2);
+      Art.lamp(ctx, x1, y0 + sw * 0.5, Math.max(0.6, A.rad * 0.06), P.a2, 0.9);
+    }
+  },
+
+  porthole(ctx, A, P) {
+    if (A.rad < 7) return;
+    const x = A.x - A.rx * 0.3, y = A.y, pr = A.rad * 0.24;
+    ctx.fillStyle = P.tones[2];
+    ctx.beginPath();
+    ctx.arc(x, y, pr * 1.4, 0, TAU);
+    ctx.fill();
+    Art.stroke(ctx, pCirc(x, y, pr * 1.4), 'rgba(0,0,0,0.6)', 0.8, 0);
+    ctx.fillStyle = P.shine;
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * TAU;
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(a) * pr * 1.2, y + Math.sin(a) * pr * 1.2, Math.max(0.35, pr * 0.1), 0, TAU);
+      ctx.fill();
+    }
+    const g = ctx.createRadialGradient(x, y, 0, x, y, pr);
+    g.addColorStop(0, U.mix(P.a1, '#021018', 0.4));
+    g.addColorStop(1, '#010a10');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, pr, 0, TAU);
+    ctx.fill();
+    Art.stroke(ctx, pLine([x - pr * 0.55, y - pr * 0.1, x - pr * 0.1, y - pr * 0.55]), 'rgba(230,255,255,0.8)', Math.max(0.5, pr * 0.18), 0);
+  },
+
+  // ---- 04 data center ----
+  circuit(ctx, A, P, rng) {
+    const n = A.rad > 9 ? 4 : 2, w = Math.max(0.55, A.rad * 0.045);
+    for (let k = 0; k < n; k++) {
+      const x0 = A.x + A.rx * rng.range(-0.7, 0.2), y0 = A.y + A.ry * rng.range(-0.7, 0.7);
+      const l1 = A.rad * rng.range(0.3, 0.6), l2 = A.rad * rng.range(0.2, 0.4), d = rng.chance(0.5) ? 1 : -1;
+      const x1 = x0 + l1, x2 = x1 + l2 * 0.7, y2 = y0 + d * l2 * 0.7;
+      Art.stroke(ctx, pLine([x0, y0, x1, y0, x2, y2]), U.rgba(P.a1, 0.8), w, 2);
+      ctx.fillStyle = P.a1;
+      ctx.beginPath();
+      ctx.arc(x2, y2, w * 1.4, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#021010';
+      ctx.beginPath();
+      ctx.arc(x0, y0, w * 1.2, 0, TAU);
+      ctx.fill();
+      Art.stroke(ctx, pCirc(x0, y0, w * 1.2), U.rgba(P.a1, 0.8), w * 0.6, 0);
+    }
+  },
+
+  holo(ctx, A, P, rng, f) {
+    if (A.rad < 7) return;
+    const w = A.rx * 0.55, h = A.ry * 0.42, x = A.x - A.rx * rng.range(0.15, 0.4), y = A.y + A.ry * rng.range(-0.3, 0.3);
+    ctx.fillStyle = U.rgba(P.a2, 0.22);
+    ctx.fillRect(x - w / 2, y - h / 2, w, h);
+    ctx.fillStyle = U.rgba(P.a2, 0.55);
+    for (let k = 0; k < 3; k++) ctx.fillRect(x - w / 2 + w * 0.12, y - h / 2 + h * (0.2 + k * 0.25), w * (k === 1 ? 0.5 : 0.75) * (f && k === 2 ? 0.6 : 1), Math.max(0.5, h * 0.1));
+    Art.stroke(ctx, pLine([x - w / 2, y - h / 2, x + w / 2, y - h / 2, x + w / 2, y + h / 2, x - w / 2, y + h / 2, x - w / 2, y - h / 2]), U.rgba(P.a2, 0.8), 0.6, 2);
+  },
+
+  pixels(ctx, A, P, rng, f) {
+    const ps = Math.max(1.4, A.rad * 0.15);
+    const cols = [P.a1, P.a2, P.c, '#ffffff'];
+    for (let k = 0; k < 5; k++) {
+      const a = rng.range(0, TAU), d = A.rad * rng.range(0.85, 1.3);
+      const x = A.x + Math.cos(a) * d, y = A.y + Math.sin(a) * d, s = ps * rng.range(0.6, 1.2);
+      if ((k + f) % 3 === 2) continue;
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = '#ff2a55';
+      ctx.fillRect(x - s / 2 + s * 0.4, y - s / 2, s, s);
+      ctx.globalAlpha = 0.9;
+      Art.glow(ctx, cols[k & 3], 2);
+      ctx.fillStyle = cols[k & 3];
+      ctx.fillRect(x - s / 2, y - s / 2, s, s);
+      ctx.shadowBlur = 0;
+    }
+    ctx.globalAlpha = 1;
+    // one strip of the body tears sideways, a different strip on each frame
+    const y0 = A.y + A.ry * rng.range(-0.7, 0.1), y1 = A.y + A.ry * rng.range(0.1, 0.7);
+    const h = Math.max(1, A.rad * rng.range(0.1, 0.18));
+    Art.glitch(ctx, f ? y1 : y0, h, (f ? -1 : 1) * Math.max(1, A.rad * 0.16));
+  },
+
+  // ---- 05 spire ----
+  // swept pearl winglets with a gold leading edge
+  wings(ctx, A, P, rng, f) {
+    for (let s = -1; s <= 1; s += 2) {
+      const bx = A.x + A.rad * 0.1, by = A.y + s * A.wid * 0.7;
+      const tx = A.x - A.rad * 0.95, ty = A.y + s * (A.wid + A.rad * 0.42);
+      const rx = A.x - A.rad * 0.55, ry = A.y + s * A.wid * 0.62;
+      const wing = pLine([bx, by, tx, ty, rx, ry]);
+      wing.closePath();
+      const g = ctx.createLinearGradient(bx, by, tx, ty);
+      g.addColorStop(0, '#f6eefb');
+      g.addColorStop(1, '#8c7a9c');
+      ctx.fillStyle = g;
+      ctx.fill(wing);
+      Art.stroke(ctx, pLine([bx, by, tx, ty]), P.a2, Math.max(0.6, A.rad * 0.05), 2);
+      Art.stroke(ctx, pLine([tx, ty, rx, ry]), 'rgba(40,20,50,0.6)', 0.7, 0);
+      Art.lamp(ctx, tx, ty, Math.max(0.6, A.rad * 0.055), P.a1, f ? 1 : 0.5);
+    }
+  },
+
+  sheen(ctx, A) {
+    const R = A.rad * 1.4;
+    const g = ctx.createLinearGradient(A.x - R, A.y - R, A.x + R, A.y + R);
+    g.addColorStop(0, 'rgba(255,240,250,0)');
+    g.addColorStop(0.36, 'rgba(255,240,250,0)');
+    g.addColorStop(0.44, 'rgba(255,240,250,0.26)');
+    g.addColorStop(0.5, 'rgba(255,255,255,0.06)');
+    g.addColorStop(0.56, 'rgba(255,240,250,0.14)');
+    g.addColorStop(0.62, 'rgba(255,240,250,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(A.x - R, A.y - R, R * 2, R * 2);
+  },
+
+  pinstripe(ctx, A, P) {
+    const k = 0.76;
+    ctx.save();
+    ctx.translate(A.x, A.y);
+    ctx.scale(k, k);
+    ctx.translate(-A.x, -A.y);
+    Art.stroke(ctx, A.hull, 'rgba(255,246,236,0.85)', 0.75 / k, 2);
+    ctx.restore();
+    // corporate chevron mark in gold
+    const x = A.x - A.rx * 0.2, s = Math.max(1.2, A.rad * 0.16);
+    Art.stroke(ctx, pLine([x - s, A.y - s, x, A.y, x - s, A.y + s]), P.a2, Math.max(0.6, s * 0.35), 2);
+  },
+
+  // an edge-on halo ring floating behind the body, held by two emitters
+  halo(ctx, A, P, rng, f) {
+    const x = A.rear + A.rad * 0.12, rx = Math.max(1.2, A.rad * 0.26), ry = A.wid + A.rad * 0.3;
+    const ring = pEll(x, A.y, rx, ry);
+    ctx.globalAlpha = f ? 1 : 0.8;
+    Art.stroke(ctx, ring, 'rgba(255,220,150,0.45)', Math.max(1.6, A.rad * 0.14), 5);
+    Art.stroke(ctx, ring, '#fff8e8', Math.max(0.7, A.rad * 0.05), 3);
+    ctx.globalAlpha = 1;
+    for (let s = -1; s <= 1; s += 2) Art.lamp(ctx, x, A.y + s * ry, Math.max(0.8, A.rad * 0.08), P.a2, f ? 1 : 0.6);
+  },
+
+  // ---- 06 abyss ----
+  veins(ctx, A, P, rng) {
+    for (let k = 0; k < 4; k++) {
+      const a = rng.range(0, TAU);
+      const x0 = A.x + Math.cos(a) * A.rx, y0 = A.y + Math.sin(a) * A.ry;
+      const x1 = A.x + A.rx * rng.range(-0.3, 0.3), y1 = A.y + A.ry * rng.range(-0.3, 0.3);
+      const p = new Path2D();
+      p.moveTo(x0, y0);
+      p.quadraticCurveTo((x0 + x1) / 2 + A.rad * rng.range(-0.4, 0.4), (y0 + y1) / 2 + A.rad * rng.range(-0.4, 0.4), x1, y1);
+      ctx.strokeStyle = 'rgba(30,2,16,0.85)';
+      ctx.lineWidth = Math.max(1, A.rad * 0.1);
+      ctx.stroke(p);
+      Art.stroke(ctx, p, 'rgba(255,40,110,0.4)', Math.max(0.4, A.rad * 0.035), 0);
+    }
+  },
+
+  cracks(ctx, A, P, rng, f) {
+    for (let k = 0; k < 3; k++) {
+      const a = rng.range(0, TAU), L = A.rad * rng.range(0.8, 1.2);
+      const pts = [A.x + A.rx * rng.range(-0.25, 0.25), A.y + A.ry * rng.range(-0.25, 0.25)];
+      for (let j = 1; j <= 4; j++) {
+        const d = (L * j) / 4, aa = a + rng.range(-0.6, 0.6);
+        pts.push(pts[0] + Math.cos(aa) * d, pts[1] + Math.sin(aa) * d);
+      }
+      const p = pLine(pts), col = k ? P.a1 : P.a2;
+      ctx.globalAlpha = f ? 1 : 0.7;
+      Art.stroke(ctx, p, col, Math.max(1.1, A.rad * 0.13), 4);
+      Art.stroke(ctx, p, '#ffe0ec', Math.max(0.4, A.rad * 0.04), 0);
+      ctx.globalAlpha = 1;
+    }
+  },
+
+  thorns(ctx, A, P, rng) {
+    const n = A.rad > 9 ? 8 : 4;
+    for (let k = 0; k < n; k++) {
+      const s = k & 1 ? 1 : -1, a = s * (1.0 + ((k >> 1) / Math.max(1, (n >> 1) - 1)) * 1.7 + rng.range(-0.15, 0.15));
+      const x = A.x + Math.cos(a) * A.rx * 0.85, y = A.y + Math.sin(a) * A.ry * 0.85;
+      Art.spike(ctx, x, y, a + s * 0.35, A.rad * rng.range(0.5, 0.72), A.rad * 0.12, P.a2);
+    }
+  },
+
+  eyes(ctx, A, P, rng) {
+    if (A.rad < 6) return;
+    for (let k = 0; k < 2; k++) {
+      const x = A.x - A.rx * rng.range(0.2, 0.55), y = A.y + A.ry * rng.range(-0.5, 0.5), er = Math.max(0.7, A.rad * 0.09);
+      ctx.fillStyle = '#050006';
+      ctx.beginPath();
+      ctx.ellipse(x, y, er * 1.7, er * 1.2, 0, 0, TAU);
+      ctx.fill();
+      Art.lamp(ctx, x, y, er, P.a2, 1);
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(x - er * 0.15, y - er * 0.8, er * 0.3, er * 1.6);
+    }
+  },
+};
+
+// one function per shape. facing is +x, r is the body radius, f the animation frame, el the elite variant.
+// each builds its main hull anchor A so the district motifs land on the right spot
+const SHAPES = {
+  // insectoid bug: segmented carapace, tripod gait, mandibles
+  crawler(ctx, r, c, f, el) {
+    const P = Art.P, lw = Art.lw(r);
+    const ab = pEll(-0.38 * r, 0, 0.66 * r, 0.56 * r);
+    const A = { hull: ab, x: -0.38 * r, y: 0, rad: 0.6 * r, rx: 0.66 * r, ry: 0.56 * r, rear: -1.04 * r, wid: 0.56 * r };
+    Art.under(ctx, A);
+    // alternating tripods: front and back leg of one side swing with the middle leg of the other
+    for (let s = -1; s <= 1; s += 2) {
+      for (let k = 0; k < 3; k++) {
+        const sw = (k + (s > 0 ? 1 : 0) + f) & 1 ? 1 : -1;
+        const hx = (0.26 - k * 0.3) * r, hy = s * 0.3 * r;
+        const fx = hx + ((1 - k) * 0.32 + sw * 0.14) * r, fy = s * 1.02 * r;
+        const kx = hx + ((1 - k) * 0.12 + 0.1) * r, ky = s * 0.8 * r;
+        Art.limb(ctx, pLine([hx, hy, kx, ky, fx, fy]), lw * 2.1);
+        ctx.fillStyle = P.tones[3];
+        ctx.beginPath();
+        ctx.arc(kx, ky, lw * 0.85, 0, TAU);
+        ctx.fill();
+        // hooked claw tip
+        Art.stroke(ctx, pLine([fx, fy, fx - (k - 0.5) * 0.12 * r, fy + s * 0.1 * r]), P.h, lw * 0.9, 2);
+      }
+    }
+    if (el) {
+      for (let s = -1; s <= 1; s += 2) {
+        for (let k = 0; k < 3; k++) {
+          const a = s * (1.75 + k * 0.42);
+          Art.spike(ctx, A.x + Math.cos(a) * A.rx * 0.9, Math.sin(a) * A.ry * 0.9, a + s * 0.3, 0.36 * r, 0.1 * r, GOLD);
+        }
+      }
+    }
+    Art.fill(ctx, ab, A.x, 0, A.rad, 0);
+    Art.skin(ctx, A);
+    ctx.save();
+    ctx.clip(ab);
+    for (let k = 0; k < 3; k++) {
+      const x = (-0.14 - k * 0.24) * r, p = new Path2D();
+      p.moveTo(x, -0.62 * r);
+      p.quadraticCurveTo(x - 0.18 * r, 0, x, 0.62 * r);
+      Art.groove(ctx, p, 1.2);
+    }
+    ctx.restore();
+    Art.rim(ctx, ab, lw);
+    // bioluminescent strip along the back
+    Art.stroke(ctx, pLine([-0.22 * r, 0, -0.8 * r, 0]), P.h, Math.max(0.9, r * 0.08), 4);
+    // pincers snap with the gait
+    for (let s = -1; s <= 1; s += 2) {
+      const tx = (f ? 1.14 : 1.2) * r, ty = s * (f ? 0.06 : 0.2) * r;
+      const m = new Path2D();
+      m.moveTo(0.58 * r, s * 0.26 * r);
+      m.quadraticCurveTo(1.02 * r, s * 0.5 * r, tx, ty);
+      m.quadraticCurveTo(0.92 * r, s * 0.26 * r, 0.62 * r, s * 0.08 * r);
+      m.closePath();
+      Art.fill(ctx, m, 0.9 * r, s * 0.3 * r, 0.35 * r, 2);
+      Art.rim(ctx, m, lw * 0.7, el ? GOLD : c);
+    }
+    const th = pEll(0.1 * r, 0, 0.3 * r, 0.38 * r);
+    Art.fill(ctx, th, 0.1 * r, 0, 0.38 * r, 1);
+    Art.groove(ctx, pLine([0.1 * r, -0.3 * r, 0.1 * r, 0.3 * r]), 0.9);
+    Art.rim(ctx, th, lw * 0.8, el ? GOLD : c);
+    const hd = pPoly(r, [0.72, -0.14, 0.62, -0.3, 0.36, -0.28, 0.32, 0, 0.36, 0.28, 0.62, 0.3, 0.72, 0.14]);
+    Art.fill(ctx, hd, 0.52 * r, 0, 0.32 * r, 2);
+    Art.rim(ctx, hd, lw * 0.8, el ? GOLD : c);
+    Art.lamp(ctx, 0.6 * r, -0.15 * r, 0.1 * r);
+    Art.lamp(ctx, 0.6 * r, 0.15 * r, 0.1 * r);
+    if (el) {
+      Art.lamp(ctx, 0.46 * r, -0.2 * r, 0.065 * r, GOLD);
+      Art.lamp(ctx, 0.46 * r, 0.2 * r, 0.065 * r, GOLD);
+    }
+    Art.over(ctx, A);
+  },
+
+  // tiny dart: folded delta wing, cockpit eye, flickering exhaust
+  swarm(ctx, r, c, f, el) {
+    const P = Art.P, lw = Art.lw(r);
+    const hull = pPoly(r, [1.3, 0, -0.75, 0.9, -0.42, 0.28, -0.58, 0, -0.42, -0.28, -0.75, -0.9]);
+    const A = { hull, x: 0, y: 0, rad: 0.8 * r, rx: 0.9 * r, ry: 0.6 * r, rear: -0.58 * r, wid: 0.6 * r };
+    Art.under(ctx, A);
+    Art.flame(ctx, -0.45 * r, 0, (f ? 0.75 : 1.05) * r, 0.26 * r, c);
+    if (el) {
+      for (let s = -1; s <= 1; s += 2) Art.spike(ctx, 0.5 * r, s * 0.4 * r, s * 0.35, 0.55 * r, 0.1 * r, GOLD);
+    }
+    Art.fill(ctx, hull, 0.1 * r, 0, 0.9 * r, 0);
+    // the upper wing catches more light, a folded paper-plane ridge
+    ctx.save();
+    ctx.clip(hull);
+    ctx.fillStyle = U.rgba(P.spec, 0.12);
+    ctx.fillRect(-r, -r, 2.4 * r, r);
+    ctx.restore();
+    Art.skin(ctx, A);
+    Art.groove(ctx, pLine([1.1 * r, 0, -0.5 * r, 0]), 0.9);
+    Art.rim(ctx, hull, lw, el ? GOLD : c);
+    Art.lamp(ctx, 0.38 * r, 0, 0.2 * r);
+    Art.lamp(ctx, -0.62 * r, -0.74 * r, 0.1 * r, c, f ? 1 : 0.5);
+    Art.lamp(ctx, -0.62 * r, 0.74 * r, 0.1 * r, c, f ? 0.5 : 1);
+    Art.over(ctx, A);
+  },
+
+  // hover drone: armoured octagon hull, two rotor rings, front lens and gun
+  drone(ctx, r, c, f, el) {
+    const P = Art.P, lw = Art.lw(r);
+    const hull = pNgon(0, 0, 0.74 * r, 8, TAU / 16);
+    const A = { hull, x: 0, y: 0, rad: 0.72 * r, rx: 0.72 * r, ry: 0.72 * r, rear: -0.72 * r, wid: 0.72 * r };
+    Art.under(ctx, A);
+    for (let s = -1; s <= 1; s += 2) {
+      const py = s * 0.98 * r, pr = 0.42 * r;
+      // arm
+      const arm = pPoly(1, [-0.22 * r, s * 0.45 * r, 0.08 * r, s * 0.45 * r, 0.04 * r, py, -0.18 * r, py]);
+      Art.fill(ctx, arm, -0.07 * r, s * 0.7 * r, 0.3 * r, 1);
+      Art.stroke(ctx, arm, P.edges[0], 0.8, 0);
+      if (el) Art.spike(ctx, -0.2 * r, py, Math.PI + s * 0.5, 0.36 * r, 0.1 * r, GOLD);
+      // rotor: blurred disc, two blades that turn a quarter between frames
+      const disc = ctx.createRadialGradient(-0.05 * r, py, 0, -0.05 * r, py, pr);
+      disc.addColorStop(0, U.rgba(c, 0.05));
+      disc.addColorStop(0.75, U.rgba(c, 0.2));
+      disc.addColorStop(1, U.rgba(c, 0.05));
+      ctx.fillStyle = disc;
+      ctx.fill(pCirc(-0.05 * r, py, pr));
+      const ba = (f ? Math.PI / 4 : 0) + s * 0.3;
+      for (let k = 0; k < 2; k++) {
+        const a = ba + k * Math.PI / 2, bx = Math.cos(a) * pr * 0.88, by = Math.sin(a) * pr * 0.88;
+        Art.stroke(ctx, pLine([-0.05 * r - bx, py - by, -0.05 * r + bx, py + by]), U.rgba(P.spec, 0.55), Math.max(0.8, r * 0.07), 0);
+      }
+      const ring = pCirc(-0.05 * r, py, pr);
+      ctx.strokeStyle = P.edges[0];
+      ctx.lineWidth = lw * 2;
+      ctx.stroke(ring);
+      Art.rim(ctx, ring, lw * 0.8, el ? GOLD : c);
+      ctx.fillStyle = P.tones[3];
+      ctx.beginPath();
+      ctx.arc(-0.05 * r, py, 0.1 * r, 0, TAU);
+      ctx.fill();
+    }
+    // gun barrels
+    const gy = el ? [-0.15 * r, 0.15 * r] : [0];
+    for (let k = 0; k < gy.length; k++) {
+      const b = pPoly(1, [0.5 * r, gy[k] - 0.08 * r, 1.04 * r, gy[k] - 0.08 * r, 1.04 * r, gy[k] + 0.08 * r, 0.5 * r, gy[k] + 0.08 * r]);
+      Art.fill(ctx, b, 0.8 * r, gy[k], 0.2 * r, 1);
+      Art.rim(ctx, b, 0.7, el ? GOLD : c);
+    }
+    Art.fill(ctx, hull, 0, 0, A.rad, 0);
+    Art.skin(ctx, A);
+    const top = pNgon(-0.06 * r, 0, 0.48 * r, 8, TAU / 16);
+    Art.fill(ctx, top, -0.06 * r, 0, 0.48 * r, 1);
+    Art.groove(ctx, top, 1);
+    Art.rim(ctx, hull, lw, el ? GOLD : c);
+    // lens: dark socket with a glowing iris
+    ctx.fillStyle = '#05060a';
+    ctx.beginPath();
+    ctx.arc(0.36 * r, 0, 0.25 * r, 0, TAU);
+    ctx.fill();
+    Art.lamp(ctx, 0.38 * r, 0, 0.17 * r);
+    Art.lamp(ctx, -0.5 * r, 0, 0.07 * r, c, f ? 1 : 0.4);
+    Art.over(ctx, A);
+  },
+
+  // treaded heavy: rolling tread cleats, sloped glacis, engine deck and a turret with a braked barrel
+  tank(ctx, r, c, f, el) {
+    const P = Art.P, lw = Art.lw(r);
+    const hull = pPoly(r, [-0.86, -0.6, 0.6, -0.6, 0.84, -0.38, 0.84, 0.38, 0.6, 0.6, -0.86, 0.6]);
+    const A = { hull, x: -0.02 * r, y: 0, rad: 0.78 * r, rx: 0.85 * r, ry: 0.6 * r, rear: -0.86 * r, wid: 0.6 * r };
+    Art.under(ctx, A);
+    for (let s = -1; s <= 1; s += 2) {
+      const y0 = s > 0 ? 0.58 * r : -1.0 * r, tr = pRound(-1.0 * r, y0, 1.98 * r, 0.42 * r, 0.14 * r);
+      if (el) {
+        for (let k = 0; k < 4; k++) Art.spike(ctx, (-0.7 + k * 0.45) * r, s * 0.98 * r, s * Math.PI / 2, 0.24 * r, 0.08 * r, GOLD);
+      }
+      ctx.fillStyle = P.edges[0];
+      ctx.fill(tr);
+      // cleats advance half a pitch per frame, so the tread rolls
+      ctx.save();
+      ctx.clip(tr);
+      const pitch = 0.17 * r;
+      for (let x = -1.1 * r + (f ? pitch / 2 : 0); x < r; x += pitch) {
+        ctx.fillStyle = P.tones[1];
+        ctx.fillRect(x, y0, pitch * 0.55, 0.42 * r);
+        ctx.fillStyle = U.rgba(P.spec, 0.18);
+        ctx.fillRect(x, y0, pitch * 0.14, 0.42 * r);
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillRect(-r, y0 + 0.16 * r, 2 * r, 0.1 * r);
+      ctx.restore();
+      Art.rim(ctx, tr, lw * 0.8);
+    }
+    Art.fill(ctx, hull, 0, 0, 0.9 * r, 0);
+    Art.skin(ctx, A);
+    // engine deck with a vent grille
+    const deck = pPoly(r, [-0.8, -0.42, -0.46, -0.42, -0.46, 0.42, -0.8, 0.42]);
+    Art.fill(ctx, deck, -0.63 * r, 0, 0.4 * r, 1);
+    for (let k = 0; k < 4; k++) Art.groove(ctx, pLine([(-0.74 + k * 0.08) * r, -0.34 * r, (-0.74 + k * 0.08) * r, 0.34 * r]), 1);
+    const glacis = pPoly(r, [0.42, -0.5, 0.6, -0.5, 0.76, -0.34, 0.76, 0.34, 0.6, 0.5, 0.42, 0.5]);
+    Art.fill(ctx, glacis, 0.6 * r, 0, 0.45 * r, 2);
+    Art.groove(ctx, glacis, 1);
+    Art.rim(ctx, hull, lw);
+    if (el) Art.rim(ctx, glacis, lw * 0.7, GOLD);
+    Art.lamp(ctx, -0.84 * r, -0.44 * r, 0.06 * r, c, f ? 1 : 0.5);
+    Art.lamp(ctx, -0.84 * r, 0.44 * r, 0.06 * r, c, f ? 0.5 : 1);
+    // barrel(s) with muzzle brake, then the turret on top
+    const by = el ? [-0.15 * r, 0.15 * r] : [0];
+    for (let k = 0; k < by.length; k++) {
+      const y = by[k], bw = el ? 0.09 * r : 0.11 * r;
+      const bar = pPoly(1, [0.26 * r, y - bw, 1.06 * r, y - bw, 1.06 * r, y + bw, 0.26 * r, y + bw]);
+      const cg = ctx.createLinearGradient(0, y - bw, 0, y + bw);
+      cg.addColorStop(0, P.edges[1]);
+      cg.addColorStop(0.4, P.tones[3]);
+      cg.addColorStop(1, P.edges[0]);
+      ctx.fillStyle = cg;
+      ctx.fill(bar);
+      Art.rim(ctx, bar, 0.8, el ? GOLD : c);
+      const brake = pPoly(1, [1.02 * r, y - bw * 1.5, 1.2 * r, y - bw * 1.5, 1.2 * r, y + bw * 1.5, 1.02 * r, y + bw * 1.5]);
+      Art.fill(ctx, brake, 1.1 * r, y, 0.15 * r, 1);
+      Art.rim(ctx, brake, 0.8);
+      Art.lamp(ctx, 1.2 * r, y, bw * 0.6, c, 0.5);
+    }
+    const mant = pPoly(r, [0.18, -0.2, 0.4, -0.2, 0.4, 0.2, 0.18, 0.2]);
+    Art.fill(ctx, mant, 0.3 * r, 0, 0.2 * r, 1);
+    const tur = pCirc(-0.06 * r, 0, 0.42 * r);
+    Art.fill(ctx, tur, -0.06 * r, 0, 0.42 * r, 2);
+    Art.groove(ctx, pCirc(-0.06 * r, 0, 0.3 * r), 1);
+    Art.rim(ctx, tur, lw, el ? GOLD : c);
+    const hatch = pCirc(-0.2 * r, 0.12 * r, 0.12 * r);
+    Art.fill(ctx, hatch, -0.2 * r, 0.12 * r, 0.12 * r, 1);
+    Art.groove(ctx, hatch, 0.8);
+    Art.lamp(ctx, 0.16 * r, -0.18 * r, 0.07 * r);
+    Art.over(ctx, A);
+  },
+
+  // spiked mine: hazard band, blinking warning core and status leds
+  bomber(ctx, r, c, f, el) {
+    const P = Art.P, lw = Art.lw(r);
+    const hull = pCirc(0, 0, 0.84 * r);
+    const A = { hull, x: 0, y: 0, rad: 0.84 * r, rx: 0.84 * r, ry: 0.84 * r, rear: -0.84 * r, wid: 0.84 * r };
+    Art.under(ctx, A);
+    const n = el ? 12 : 8;
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * TAU + Math.PI / n;
+      Art.spike(ctx, Math.cos(a) * 0.7 * r, Math.sin(a) * 0.7 * r, a, 0.52 * r, 0.14 * r, el ? GOLD : c);
+    }
+    Art.fill(ctx, hull, 0, 0, A.rad, 0);
+    Art.skin(ctx, A);
+    // hazard band: alternating segments on a ring
+    const band = new Path2D();
+    band.arc(0, 0, 0.66 * r, 0, TAU);
+    band.arc(0, 0, 0.5 * r, 0, TAU, true);
+    ctx.fillStyle = P.edges[0];
+    ctx.fill(band);
+    ctx.save();
+    ctx.clip(band);
+    ctx.fillStyle = el ? GOLD : c;
+    ctx.globalAlpha = 0.85;
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * TAU;
-      g.moveTo(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8);
-      g.lineTo(Math.cos(a) * r * 1.2, Math.sin(a) * r * 1.2);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, r, a, a + TAU / 16);
+      ctx.closePath();
+      ctx.fill();
     }
-    g.stroke();
-    g.beginPath();
-    g.arc(0, 0, r * 0.85, 0, TAU);
-    g.fill();
-    g.stroke();
-    coreDot(g, 0, 0, r * 0.42, color, flash);
+    ctx.restore();
+    Art.stroke(ctx, band, 'rgba(0,0,0,0.6)', 0.8, 0);
+    Art.rim(ctx, hull, lw);
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * TAU + Math.PI / 4;
+      Art.lamp(ctx, Math.cos(a) * 0.75 * r, Math.sin(a) * 0.75 * r, 0.06 * r, '#ffffff', (k + f) & 1 ? 1 : 0.2);
+    }
+    // warning core: bright on one frame, a dimmer ember on the other
+    ctx.fillStyle = '#050204';
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.44 * r, 0, TAU);
+    ctx.fill();
+    Art.lamp(ctx, 0, 0, (f ? 0.28 : 0.36) * r, c, f ? 0.55 : 1);
+    Art.over(ctx, A);
   },
-  sniper(g, r, color, flash) {
-    shapeStyle(g, color, flash);
-    g.beginPath();
-    g.moveTo(r * 0.5, 0);
-    g.lineTo(r * 1.9, 0);
-    g.stroke();
-    polyPath(g, [[r * 1.0, 0], [0, r * 0.62], [-r * 0.95, 0], [0, -r * 0.62]]);
-    g.fill();
-    g.stroke();
-    coreDot(g, r * 0.2, 0, r * 0.18, color, flash);
+
+  // long-barrelled rail sniper: kite hull, cloak fins, charging coils and a side scope
+  sniper(ctx, r, c, f, el) {
+    const P = Art.P, lw = Art.lw(r);
+    const hull = pPoly(r, [0.95, 0, 0.2, -0.58, -0.55, -0.42, -0.95, 0, -0.55, 0.42, 0.2, 0.58]);
+    const A = { hull, x: -0.05 * r, y: 0, rad: 0.7 * r, rx: 0.9 * r, ry: 0.55 * r, rear: -0.95 * r, wid: 0.55 * r };
+    Art.under(ctx, A);
+    // rail barrel(s)
+    const by = el ? [-0.13 * r, 0.13 * r] : [0];
+    for (let k = 0; k < by.length; k++) {
+      const y = by[k];
+      const rail = pPoly(1, [0.35 * r, y - 0.075 * r, 1.95 * r, y - 0.075 * r, 1.95 * r, y + 0.075 * r, 0.35 * r, y + 0.075 * r]);
+      ctx.fillStyle = P.edges[0];
+      ctx.fill(rail);
+      Art.stroke(ctx, pLine([0.4 * r, y, 1.9 * r, y]), U.rgba(c, 0.6), 0.6, 2);
+      Art.rim(ctx, rail, 0.75, el ? GOLD : c);
+      for (let j = 0; j < 3; j++) {
+        const x = (0.95 + j * 0.3) * r;
+        const coil = pPoly(1, [x - 0.04 * r, y - 0.15 * r, x + 0.04 * r, y - 0.15 * r, x + 0.04 * r, y + 0.15 * r, x - 0.04 * r, y + 0.15 * r]);
+        const lit = (j + f) & 1;
+        ctx.fillStyle = lit ? (el ? GOLD : c) : P.tones[2];
+        if (lit) Art.glow(ctx, c, 3);
+        ctx.fill(coil);
+        ctx.shadowBlur = 0;
+      }
+      Art.stroke(ctx, pLine([1.86 * r, y - 0.16 * r, 2.02 * r, y - 0.1 * r]), c, 0.9, 2);
+      Art.stroke(ctx, pLine([1.86 * r, y + 0.16 * r, 2.02 * r, y + 0.1 * r]), c, 0.9, 2);
+    }
+    for (let s = -1; s <= 1; s += 2) {
+      const fin = pPoly(r, [-0.25, s * 0.4, -1.05, s * (el ? 0.95 : 0.78), -0.72, s * 0.28]);
+      Art.fill(ctx, fin, -0.6 * r, s * 0.5 * r, 0.4 * r, 1);
+      Art.rim(ctx, fin, lw * 0.7, el ? GOLD : c);
+    }
+    Art.fill(ctx, hull, 0, 0, 0.9 * r, 0);
+    Art.skin(ctx, A);
+    const spine = pPoly(r, [0.7, 0, 0.1, -0.26, -0.62, -0.16, -0.62, 0.16, 0.1, 0.26]);
+    Art.fill(ctx, spine, 0.05 * r, 0, 0.5 * r, 2);
+    Art.groove(ctx, spine, 0.9);
+    Art.rim(ctx, hull, lw);
+    const scope = pPoly(r, [0.2, -0.4, 0.82, -0.4, 0.82, -0.2, 0.2, -0.2]);
+    Art.fill(ctx, scope, 0.5 * r, -0.3 * r, 0.3 * r, 1);
+    Art.rim(ctx, scope, 0.7, el ? GOLD : c);
+    Art.lamp(ctx, 0.85 * r, -0.3 * r, 0.09 * r);
+    Art.lamp(ctx, 0.42 * r, 0.1 * r, 0.1 * r, c, f ? 0.6 : 1);
+    Art.over(ctx, A);
   },
-  shield(g, r, color, flash) {
-    shapeStyle(g, color, flash);
-    const pts = [];
+
+  // hex shield carrier: six armour plates round a core, honeycomb shield slab in front
+  shield(ctx, r, c, f, el) {
+    const P = Art.P, lw = Art.lw(r);
+    const hull = pNgon(0, 0, 0.92 * r, 6, 0);
+    const A = { hull, x: 0, y: 0, rad: 0.88 * r, rx: 0.92 * r, ry: 0.8 * r, rear: -0.92 * r, wid: 0.8 * r };
+    Art.under(ctx, A);
+    Art.fill(ctx, hull, 0, 0, A.rad, 0);
+    Art.skin(ctx, A);
     for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * TAU;
-      pts.push([Math.cos(a) * r * 0.92, Math.sin(a) * r * 0.92]);
+      const a0 = (k / 6) * TAU, a1 = ((k + 1) / 6) * TAU, R0 = 0.84 * r, R1 = 0.5 * r;
+      const pl = pLine([Math.cos(a0) * R0, Math.sin(a0) * R0, Math.cos(a1) * R0, Math.sin(a1) * R0, Math.cos(a1) * R1, Math.sin(a1) * R1, Math.cos(a0) * R1, Math.sin(a0) * R1]);
+      pl.closePath();
+      const am = (a0 + a1) / 2;
+      Art.fill(ctx, pl, Math.cos(am) * 0.67 * r, Math.sin(am) * 0.67 * r, 0.3 * r, k & 1 ? 1 : 2);
+      Art.groove(ctx, pl, 1);
     }
-    polyPath(g, pts);
-    g.fill();
-    g.stroke();
-    g.beginPath();
-    g.arc(0, 0, r * 0.45, 0, TAU);
-    g.stroke();
-    coreDot(g, r * 0.1, 0, r * 0.18, color, flash);
+    Art.rim(ctx, hull, lw, c);
+    if (el) {
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * TAU;
+        Art.spike(ctx, Math.cos(a) * 0.86 * r, Math.sin(a) * 0.86 * r, a, 0.26 * r, 0.12 * r, GOLD);
+      }
+      Art.rim(ctx, pNgon(0, 0, 0.72 * r, 6, 0), 0.8, GOLD);
+    }
+    ctx.fillStyle = '#04070d';
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.36 * r, 0, TAU);
+    ctx.fill();
+    Art.stroke(ctx, pCirc(0, 0, 0.36 * r), P.tones[3], 1, 0);
+    Art.lamp(ctx, 0, 0, (f ? 0.2 : 0.25) * r, c, f ? 0.7 : 1);
+    // honeycomb slab carried in front
+    const cr = 0.25 * r;
+    for (let k = -1; k <= 1; k++) {
+      const cx = (1.0 - Math.abs(k) * 0.1) * r, cy = k * 0.45 * r;
+      const cell = pNgon(cx, cy, cr, 6, TAU / 12);
+      ctx.fillStyle = U.rgba(c, (k + 1 + f) & 1 ? 0.45 : 0.22);
+      ctx.fill(cell);
+      ctx.strokeStyle = P.edges[0];
+      ctx.lineWidth = lw * 1.4;
+      ctx.stroke(cell);
+      Art.rim(ctx, cell, lw * 0.6, el ? GOLD : P.h);
+    }
+    Art.over(ctx, A);
   },
-  teleporter(g, r, color, flash) {
-    shapeStyle(g, color, flash);
-    polyPath(g, [[r * 1.05, 0], [0, r * 1.05], [-r * 1.05, 0], [0, -r * 1.05]]);
-    g.fill();
-    g.stroke();
-    g.strokeRect(-r * 0.42, -r * 0.42, r * 0.84, r * 0.84);
-    coreDot(g, 0, 0, r * 0.2, color, flash);
+
+  // phase crystal: faceted gem, glowing inner cell and orbiting shards (it spins, so it reads from every side)
+  teleporter(ctx, r, c, f, el) {
+    const P = Art.P, lw = Art.lw(r);
+    const hull = pPoly(r, [1.05, 0, 0, 1.05, -1.05, 0, 0, -1.05]);
+    const A = { hull, x: 0, y: 0, rad: 0.8 * r, rx: 0.75 * r, ry: 0.75 * r, rear: -1.0 * r, wid: 0.9 * r };
+    Art.under(ctx, A);
+    const ns = el ? 8 : 4;
+    for (let k = 0; k < ns; k++) {
+      const a = (k / ns) * TAU + Math.PI / 4 + (f ? 0.28 : 0), d = (f ? 1.22 : 1.3) * r;
+      const x = Math.cos(a) * d, y = Math.sin(a) * d, ca = Math.cos(a), sa = Math.sin(a);
+      const L = 0.16 * r, W = 0.08 * r;
+      const sh = pLine([x + ca * L, y + sa * L, x - sa * W, y + ca * W, x - ca * L, y - sa * L, x + sa * W, y - ca * W]);
+      sh.closePath();
+      ctx.fillStyle = P.h;
+      Art.glow(ctx, c, 3);
+      ctx.fill(sh);
+      ctx.shadowBlur = 0;
+    }
+    if (el) {
+      const star = pPoly(r, [0.8, 0.8, 0, 0.5, -0.8, 0.8, -0.5, 0, -0.8, -0.8, 0, -0.5, 0.8, -0.8, 0.5, 0]);
+      Art.fill(ctx, star, 0, 0, 0.9 * r, 1);
+      Art.rim(ctx, star, lw * 0.8, GOLD);
+    }
+    // facets: each triangle a different tone, the gem look
+    const tones = [P.tones[3], P.tones[2], P.tones[1], P.edges[1]];
+    const V = [1.05, 0, 0, 1.05, -1.05, 0, 0, -1.05];
+    for (let k = 0; k < 4; k++) {
+      const j = (k + 1) & 3;
+      const tri = pLine([0, 0, V[k * 2] * r, V[k * 2 + 1] * r, V[j * 2] * r, V[j * 2 + 1] * r]);
+      tri.closePath();
+      ctx.fillStyle = tones[(k + (f ? 1 : 0)) & 3];
+      ctx.fill(tri);
+    }
+    Art.skin(ctx, A);
+    Art.stroke(ctx, pLine([-1.05 * r, 0, 1.05 * r, 0]), U.rgba(P.spec, 0.35), 0.7, 0);
+    Art.stroke(ctx, pLine([0, -1.05 * r, 0, 1.05 * r]), U.rgba(P.spec, 0.35), 0.7, 0);
+    Art.rim(ctx, hull, lw, c);
+    const cell = pPoly(r, [-0.4, -0.4, 0.4, -0.4, 0.4, 0.4, -0.4, 0.4]);
+    ctx.fillStyle = U.rgba(c, 0.3);
+    ctx.fill(cell);
+    Art.rim(ctx, cell, lw * 0.8, el ? GOLD : P.h);
+    Art.lamp(ctx, 0, 0, (f ? 0.24 : 0.2) * r);
+    // glints hop between corners
+    const gx = f ? 0 : 1.05 * r, gy = f ? -1.05 * r : 0, gs = 0.22 * r;
+    Art.stroke(ctx, pLine([gx - gs, gy, gx + gs, gy]), '#ffffff', 0.8, 3);
+    Art.stroke(ctx, pLine([gx, gy - gs, gx, gy + gs]), '#ffffff', 0.8, 3);
+    Art.over(ctx, A);
   },
-  necro(g, r, color, flash) {
-    shapeStyle(g, color, flash);
-    g.beginPath();
+
+  // sinister reviver: skull cranium with slit eyes and teeth, writhing hooked tendrils
+  necro(ctx, r, c, f, el) {
+    const P = Art.P, lw = Art.lw(r);
+    const hull = pEll(-0.08 * r, 0, 0.84 * r, 0.78 * r);
+    const A = { hull, x: -0.2 * r, y: 0, rad: 0.7 * r, rx: 0.6 * r, ry: 0.7 * r, rear: -0.92 * r, wid: 0.78 * r };
+    Art.under(ctx, A);
+    // hooked tendrils writhe between frames
     for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * TAU;
-      g.moveTo(Math.cos(a - 0.2) * r * 0.85, Math.sin(a - 0.2) * r * 0.85);
-      g.lineTo(Math.cos(a) * r * 1.3, Math.sin(a) * r * 1.3);
-      g.lineTo(Math.cos(a + 0.2) * r * 0.85, Math.sin(a + 0.2) * r * 0.85);
+      const a = (k / 6) * TAU + Math.PI / 6 + ((k & 1) === f ? 0.16 : -0.16);
+      const p = new Path2D();
+      p.moveTo(Math.cos(a) * 0.7 * r, Math.sin(a) * 0.7 * r);
+      const ex = Math.cos(a + 0.35) * 1.3 * r, ey = Math.sin(a + 0.35) * 1.3 * r;
+      p.quadraticCurveTo(Math.cos(a - 0.2) * 1.15 * r, Math.sin(a - 0.2) * 1.15 * r, ex, ey);
+      p.lineTo(Math.cos(a + 0.5) * 1.12 * r, Math.sin(a + 0.5) * 1.12 * r);
+      Art.limb(ctx, p, lw * 1.9, el ? GOLD : c);
+      Art.lamp(ctx, ex, ey, 0.08 * r, c, 0.8);
     }
-    g.stroke();
-    g.beginPath();
-    g.arc(0, 0, r * 0.82, 0, TAU);
-    g.fill();
-    g.stroke();
-    g.fillStyle = flash ? '#ffffff' : color;
-    g.fillRect(r * 0.15, -r * 0.4, r * 0.35, r * 0.18);
-    g.fillRect(r * 0.15, r * 0.22, r * 0.35, r * 0.18);
+    if (el) {
+      for (let s = -1; s <= 1; s += 2) {
+        const h = new Path2D();
+        h.moveTo(0.15 * r, s * 0.55 * r);
+        h.quadraticCurveTo(-0.3 * r, s * 1.15 * r, -0.95 * r, s * 1.05 * r);
+        h.quadraticCurveTo(-0.35 * r, s * 0.85 * r, -0.15 * r, s * 0.5 * r);
+        h.closePath();
+        Art.fill(ctx, h, -0.4 * r, s * 0.8 * r, 0.5 * r, 2);
+        Art.rim(ctx, h, lw * 0.8, GOLD);
+      }
+    }
+    // hooded cowl with a ribcage down its back
+    Art.fill(ctx, hull, -0.1 * r, 0, 0.84 * r, 0);
+    Art.skin(ctx, A);
+    Art.groove(ctx, pLine([0.05 * r, 0, -0.8 * r, 0]), 1.3);
+    for (let k = 0; k < 3; k++) {
+      const x = (-0.12 - k * 0.2) * r, w = (0.5 - k * 0.08) * r;
+      for (let s = -1; s <= 1; s += 2) {
+        const rib = new Path2D();
+        rib.moveTo(x, s * 0.05 * r);
+        rib.quadraticCurveTo(x - 0.02 * r, s * w, x - 0.2 * r, s * w * 1.05);
+        Art.stroke(ctx, rib, P.edges[0], lw * 1.6, 0);
+        Art.stroke(ctx, rib, U.mix(P.w, P.l, 0.45), lw * 0.7, 0);
+      }
+    }
+    Art.stroke(ctx, pLine([-0.1 * r, 0, -0.62 * r, 0]), U.rgba(c, 0.7), lw * 0.6, 3);
+    Art.rim(ctx, hull, lw);
+    // bone mask with hollow eyes and a grinning grille
+    const mask = pPoly(r, [0.86, 0, 0.74, -0.34, 0.48, -0.5, 0.18, -0.44, 0.1, 0, 0.18, 0.44, 0.48, 0.5, 0.74, 0.34]);
+    const mg = ctx.createRadialGradient(0.42 * r, -0.12 * r, 0, 0.45 * r, 0, 0.6 * r);
+    mg.addColorStop(0, U.mix(P.w, '#ffffff', 0.4));
+    mg.addColorStop(0.55, U.mix(P.w, P.l, 0.35));
+    mg.addColorStop(1, U.mix(P.l, '#000000', 0.2));
+    ctx.fillStyle = mg;
+    ctx.fill(mask);
+    Art.stroke(ctx, mask, P.edges[0], 0.9, 0);
+    Art.rim(ctx, mask, lw * 0.6, el ? GOLD : c);
+    for (let s = -1; s <= 1; s += 2) {
+      const eye = pPoly(r, [0.62, s * 0.08, 0.54, s * 0.34, 0.3, s * 0.34, 0.3, s * 0.12]);
+      ctx.fillStyle = '#020604';
+      ctx.fill(eye);
+      Art.lamp(ctx, 0.44 * r, s * 0.22 * r, (f ? 0.08 : 0.1) * r, el ? GOLD : c, f ? 0.7 : 1);
+    }
+    ctx.fillStyle = '#020604';
+    ctx.fill(pPoly(r, [0.66, 0, 0.58, -0.05, 0.58, 0.05]));
+    for (let k = -2; k <= 2; k++) Art.stroke(ctx, pLine([0.7 * r, k * 0.07 * r, 0.8 * r, k * 0.07 * r]), '#020604', 0.8, 0);
+    Art.over(ctx, A);
   },
-  hunter(g, r, color, flash) {
-    shapeStyle(g, color, flash);
-    polyPath(g, [[r * 1.35, 0], [-r * 0.6, r * 1.0], [-r * 0.15, 0], [-r * 0.6, -r * 1.0]]);
-    g.fill();
-    g.stroke();
-    g.beginPath();
-    g.moveTo(-r * 0.2, r * 0.7); g.lineTo(r * 1.1, r * 0.95);
-    g.moveTo(-r * 0.2, -r * 0.7); g.lineTo(r * 1.1, -r * 0.95);
-    g.stroke();
-    coreDot(g, r * 0.3, 0, r * 0.22, color, flash);
+
+  // elite predator: two-tone chevron hull, forward-swept blades, v visor, twin thrusters
+  hunter(ctx, r, c, f, el) {
+    const P = Art.P, lw = Art.lw(r);
+    const hull = pPoly(r, [1.38, 0, 0.15, -0.55, -0.62, -0.98, -0.22, -0.36, -0.5, 0, -0.22, 0.36, -0.62, 0.98, 0.15, 0.55]);
+    const A = { hull, x: 0.1 * r, y: 0, rad: 0.72 * r, rx: 0.9 * r, ry: 0.58 * r, rear: -0.5 * r, wid: 0.58 * r };
+    Art.under(ctx, A);
+    for (let s = -1; s <= 1; s += 2) Art.flame(ctx, -0.42 * r, s * 0.24 * r, (f ? 0.5 : 0.78) * r * (el ? 1.2 : 1), 0.13 * r, c);
+    if (el) {
+      for (let s = -1; s <= 1; s += 2) {
+        const rb = pPoly(r, [-0.35, s * 0.62, -1.15, s * 1.12, -0.55, s * 0.72]);
+        Art.fill(ctx, rb, -0.7 * r, s * 0.8 * r, 0.4 * r, 1);
+        Art.rim(ctx, rb, lw * 0.7, GOLD);
+      }
+    }
+    for (let s = -1; s <= 1; s += 2) {
+      const bl = pPoly(r, [-0.3, s * 0.6, 1.2, s * 0.98, 0.32, s * 0.86, -0.08, s * 0.78]);
+      Art.fill(ctx, bl, 0.4 * r, s * 0.85 * r, 0.6 * r, 2);
+      Art.rim(ctx, bl, lw * 0.7, el ? GOLD : c);
+      Art.stroke(ctx, pLine([-0.2 * r, s * 0.62 * r, 1.2 * r, s * 0.98 * r]), '#ffffff', 0.6, 2);
+    }
+    Art.fill(ctx, hull, 0.1 * r, 0, 0.95 * r, 0);
+    ctx.save();
+    ctx.clip(hull);
+    ctx.fillStyle = U.rgba(P.spec, 0.1);
+    ctx.fillRect(-r, -r, 2.5 * r, r);
+    ctx.restore();
+    Art.skin(ctx, A);
+    const ridge = pPoly(r, [1.1, 0, 0.2, -0.2, -0.36, 0, 0.2, 0.2]);
+    Art.fill(ctx, ridge, 0.3 * r, 0, 0.5 * r, 2);
+    Art.groove(ctx, ridge, 0.9);
+    Art.rim(ctx, hull, lw, el ? GOLD : c);
+    for (let s = -1; s <= 1; s += 2) {
+      const nac = pPoly(r, [-0.2, s * 0.14, -0.46, s * 0.14, -0.46, s * 0.34, -0.2, s * 0.34]);
+      Art.fill(ctx, nac, -0.33 * r, s * 0.24 * r, 0.18 * r, 1);
+      Art.stroke(ctx, nac, P.edges[0], 0.7, 0);
+    }
+    const visor = pLine([0.38 * r, -0.17 * r, 0.64 * r, 0, 0.38 * r, 0.17 * r]);
+    Art.stroke(ctx, visor, el ? GOLD : c, Math.max(1.6, r * 0.13), 4);
+    Art.stroke(ctx, visor, '#ffffff', Math.max(0.6, r * 0.045), 0);
+    Art.over(ctx, A);
   },
-  mortar(g, r, color, flash) {
-    shapeStyle(g, color, flash);
-    g.fillRect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7);
-    g.strokeRect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7);
-    g.beginPath();
-    g.arc(r * 0.1, 0, r * 0.55, 0, TAU);
-    g.fill();
-    g.stroke();
-    g.beginPath();
-    g.arc(r * 0.1, 0, r * 0.3, 0, TAU);
-    g.stroke();
-    coreDot(g, -r * 0.55, -r * 0.55, r * 0.12, color, flash);
+
+  // artillery: outrigger feet, armoured base, big mortar bore and an ammo rack
+  mortar(ctx, r, c, f, el) {
+    const P = Art.P, lw = Art.lw(r);
+    const hull = pPoly(r, [-0.62, -0.85, 0.62, -0.85, 0.85, -0.62, 0.85, 0.62, 0.62, 0.85, -0.62, 0.85, -0.85, 0.62, -0.85, -0.62]);
+    const A = { hull, x: 0, y: 0, rad: 0.85 * r, rx: 0.85 * r, ry: 0.85 * r, rear: -0.85 * r, wid: 0.85 * r };
+    Art.under(ctx, A);
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * TAU + Math.PI / 4, ca = Math.cos(a), sa = Math.sin(a);
+      Art.limb(ctx, pLine([ca * 0.7 * r, sa * 0.7 * r, ca * 1.28 * r, sa * 1.28 * r]), lw * 2.2, el ? GOLD : c);
+      const pad = pCirc(ca * 1.3 * r, sa * 1.3 * r, 0.14 * r);
+      Art.fill(ctx, pad, ca * 1.3 * r, sa * 1.3 * r, 0.14 * r, 1);
+      Art.rim(ctx, pad, 0.8);
+    }
+    Art.fill(ctx, hull, 0, 0, 1.0 * r, 0);
+    Art.skin(ctx, A);
+    Art.groove(ctx, pPoly(r, [-0.68, -0.68, 0.68, -0.68, 0.68, 0.68, -0.68, 0.68]), 1);
+    Art.rim(ctx, hull, lw);
+    // ammo rack at the back
+    for (let k = -1; k <= 1; k++) {
+      const sx = -0.62 * r, sy = k * 0.3 * r;
+      const sh = pCirc(sx, sy, 0.11 * r);
+      Art.fill(ctx, sh, sx, sy, 0.11 * r, 2);
+      Art.lamp(ctx, sx, sy, 0.05 * r, c, 0.8);
+    }
+    const ring = pCirc(0.12 * r, 0, 0.6 * r);
+    Art.fill(ctx, ring, 0.12 * r, 0, 0.6 * r, 1);
+    Art.rim(ctx, ring, lw * 0.8, el ? GOLD : c);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * TAU;
+      ctx.fillStyle = P.shine;
+      ctx.beginPath();
+      ctx.arc(0.12 * r + Math.cos(a) * 0.51 * r, Math.sin(a) * 0.51 * r, Math.max(0.5, 0.035 * r), 0, TAU);
+      ctx.fill();
+    }
+    const tubes = el ? [[0.14 * r, -0.2 * r, 0.24 * r], [0.14 * r, 0.2 * r, 0.24 * r]] : [[0.14 * r, 0, 0.4 * r]];
+    for (let k = 0; k < tubes.length; k++) {
+      const [tx, ty, tr] = tubes[k];
+      const tube = pCirc(tx, ty, tr);
+      Art.fill(ctx, tube, tx, ty, tr, 2);
+      Art.rim(ctx, tube, lw * 0.8, el ? GOLD : c);
+      // hot bore
+      const g = ctx.createRadialGradient(tx, ty, 0, tx, ty, tr * 0.68);
+      g.addColorStop(0, U.rgba(c, f ? 0.9 : 0.55));
+      g.addColorStop(0.5, U.mix(c, '#000000', 0.7));
+      g.addColorStop(1, '#030101');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(tx, ty, tr * 0.68, 0, TAU);
+      ctx.fill();
+    }
+    Art.lamp(ctx, -0.62 * r, -0.62 * r, 0.07 * r, c, f ? 1 : 0.3);
+    Art.lamp(ctx, 0.62 * r, 0.62 * r, 0.07 * r, c, f ? 0.3 : 1);
+    Art.over(ctx, A);
   },
-  splitter(g, r, color, flash) {
-    shapeStyle(g, color, flash);
+
+  // cluster: three membrane pods, each carrying a dormant swarm dart, around a pulsing core
+  splitter(ctx, r, c, f, el) {
+    const P = Art.P, lw = Art.lw(r);
+    const pr = (f ? 0.58 : 0.55) * r;
+    const hull = new Path2D();
     for (let k = 0; k < 3; k++) {
       const a = (k / 3) * TAU;
-      g.beginPath();
-      g.arc(Math.cos(a) * r * 0.42, Math.sin(a) * r * 0.42, r * 0.56, 0, TAU);
-      g.fill();
-      g.stroke();
+      hull.moveTo(Math.cos(a) * 0.42 * r + pr, Math.sin(a) * 0.42 * r);
+      hull.arc(Math.cos(a) * 0.42 * r, Math.sin(a) * 0.42 * r, pr, 0, TAU);
     }
-    coreDot(g, 0, 0, r * 0.22, color, flash);
-  },
-  wraith(g, r, color, flash) {
-    shapeStyle(g, color, flash);
-    polyPath(g, [
-      [r * 1.15, 0], [r * 0.5, r * 0.7], [-r * 0.2, r * 0.55], [-r * 0.6, r * 0.9], [-r * 0.8, r * 0.3],
-      [-r * 1.35, r * 0.1], [-r * 0.85, -r * 0.2], [-r * 1.2, -r * 0.75], [-r * 0.3, -r * 0.55], [r * 0.5, -r * 0.7],
-    ]);
-    g.fill();
-    g.stroke();
-    coreDot(g, r * 0.45, 0, r * 0.2, color, flash);
-  },
-  pylon(g, r, color, flash) {
-    shapeStyle(g, color, flash);
-    g.beginPath();
-    g.arc(0, 0, r * 0.95, 0, TAU);
-    g.stroke();
-    polyPath(g, [[0, -r * 1.3], [r * 0.6, 0], [0, r * 1.3], [-r * 0.6, 0]]);
-    g.fill();
-    g.stroke();
-    coreDot(g, 0, 0, r * 0.25, color, flash);
-  },
-  leech(g, r, color, flash) {
-    shapeStyle(g, color, flash);
-    g.beginPath();
-    g.moveTo(r * 1.15, 0);
-    g.lineTo(0, -r * 0.8);
-    g.lineTo(-r * 0.9, 0);
-    g.lineTo(0, r * 0.8);
-    g.closePath();
-    g.fill();
-    g.stroke();
-    g.beginPath();
-    for (const side of [-1, 1]) {
-      g.moveTo(r * 0.9, side * r * 0.25);
-      g.lineTo(r * 1.5, side * r * 0.55);
+    const A = { hull, x: 0, y: 0, rad: 0.85 * r, rx: 0.9 * r, ry: 0.85 * r, rear: -0.9 * r, wid: 0.85 * r };
+    Art.under(ctx, A);
+    if (el) {
+      for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * TAU + Math.PI / 3, x = Math.cos(a) * 0.78 * r, y = Math.sin(a) * 0.78 * r;
+        const sp = pCirc(x, y, 0.3 * r);
+        Art.fill(ctx, sp, x, y, 0.3 * r, 1);
+        Art.rim(ctx, sp, lw * 0.8, GOLD);
+        Art.lamp(ctx, x, y, 0.1 * r, GOLD);
+      }
     }
-    g.stroke();
-    coreDot(g, 0, 0, r * 0.28, color, flash);
-  },
-  turret(g, r, color, flash) {
-    shapeStyle(g, color, flash);
-    g.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * TAU;
-      if (i === 0) g.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-      else g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    // outline first, then the fill covers where the pods overlap, so only the outer edge glows
+    ctx.strokeStyle = P.edges[0];
+    ctx.lineWidth = lw * 3;
+    ctx.stroke(hull);
+    Art.rim(ctx, hull, lw * 1.6);
+    Art.fill(ctx, hull, 0, 0, 0.95 * r, 0);
+    Art.skin(ctx, A);
+    // seams where the cells press together
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * TAU + Math.PI / 3;
+      Art.groove(ctx, pLine([0, 0, Math.cos(a) * 0.72 * r, Math.sin(a) * 0.72 * r]), 1.3);
     }
-    g.closePath();
-    g.fill();
-    g.stroke();
-    g.fillRect(r * 0.2, -r * 0.26, r * 1.25, r * 0.52);
-    g.strokeRect(r * 0.2, -r * 0.26, r * 1.25, r * 0.52);
-    g.beginPath();
-    g.arc(0, 0, r * 0.55, 0, TAU);
-    g.stroke();
-    coreDot(g, 0, 0, r * 0.3, color, flash);
-  },
-  howler(g, r, color, flash) {
-    shapeStyle(g, color, flash);
-    g.beginPath();
-    g.arc(0, 0, r * 0.8, 0, TAU);
-    g.fill();
-    g.stroke();
-    for (let k = 1; k <= 3; k++) {
-      g.globalAlpha = 0.9 - k * 0.22;
-      g.beginPath();
-      g.arc(-r * 0.2, 0, r * (0.5 + k * 0.42), -0.9, 0.9);
-      g.stroke();
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * TAU, x = Math.cos(a) * 0.42 * r, y = Math.sin(a) * 0.42 * r;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      // glossy membrane: bright rim light, darker middle, lit nucleus
+      const g = ctx.createRadialGradient(x + ca * pr * 0.2, y + sa * pr * 0.2, 0, x, y, pr * 0.8);
+      g.addColorStop(0, U.rgba(P.h, 0.55));
+      g.addColorStop(0.6, U.rgba(c, 0.2));
+      g.addColorStop(1, U.rgba(c, 0.05));
+      ctx.fillStyle = g;
+      ctx.fill(pCirc(x, y, pr * 0.8));
+      // dormant dart pointing out of its pod
+      const d = 0.22 * r;
+      const dart = pLine([x + ca * d * 1.3, y + sa * d * 1.3, x - ca * d * 0.8 - sa * d * 0.8, y - sa * d * 0.8 + ca * d * 0.8, x - ca * d * 0.3, y - sa * d * 0.3, x - ca * d * 0.8 + sa * d * 0.8, y - sa * d * 0.8 - ca * d * 0.8]);
+      dart.closePath();
+      ctx.fillStyle = P.edges[0];
+      ctx.fill(dart);
+      Art.stroke(ctx, dart, P.w, 0.8, 2);
+      Art.lamp(ctx, x + ca * d * 0.35, y + sa * d * 0.35, Math.max(0.6, 0.06 * r), c, f ? 1 : 0.6);
+      // specular arc on the membrane
+      const sp = new Path2D();
+      sp.arc(x, y, pr * 0.75, a - 2.2, a - 1.3);
+      Art.stroke(ctx, sp, 'rgba(255,255,255,0.55)', Math.max(0.7, r * 0.05), 0);
     }
-    g.globalAlpha = 1;
-    g.beginPath();
-    g.moveTo(-r * 1.2, -r * 0.5);
-    g.lineTo(-r * 0.5, 0);
-    g.lineTo(-r * 1.2, r * 0.5);
-    g.stroke();
-    coreDot(g, 0, 0, r * 0.3, color, flash);
+    const core = pNgon(0, 0, 0.24 * r, 3, Math.PI / 3);
+    Art.fill(ctx, core, 0, 0, 0.24 * r, 2);
+    Art.rim(ctx, core, lw * 0.6, el ? GOLD : P.h);
+    Art.lamp(ctx, 0, 0, (f ? 0.14 : 0.11) * r, el ? GOLD : c);
+    Art.over(ctx, A);
   },
-  clone(g, r, color, flash) {
-    shapeStyle(g, color, flash);
-    g.beginPath();
-    g.ellipse(-r * 0.1, 0, r * 0.5, r * 0.95, 0, 0, TAU);
-    g.fill();
-    g.stroke();
-    g.beginPath();
-    g.arc(r * 0.3, 0, r * 0.38, 0, TAU);
-    g.fill();
-    g.stroke();
-    g.beginPath();
-    g.moveTo(0, r * 0.8); g.lineTo(r * 1.1, r * 0.65);
-    g.moveTo(0, -r * 0.8); g.lineTo(r * 1.1, -r * 0.65);
-    g.stroke();
-    coreDot(g, r * 0.4, 0, r * 0.14, color, flash);
+
+  // glitch ghost: hooded head, tattered streamers, chromatic split and torn scan strips
+  wraith(ctx, r, c, f, el) {
+    const P = Art.P, lw = Art.lw(r);
+    const w = f ? 0.12 : -0.08;
+    const hull = new Path2D();
+    hull.moveTo(1.15 * r, 0);
+    hull.quadraticCurveTo(1.05 * r, -0.62 * r, 0.4 * r, -0.72 * r);
+    hull.quadraticCurveTo(-0.1 * r, -0.72 * r, -0.4 * r, -0.62 * r);
+    hull.lineTo(-1.15 * r, (-0.78 - w) * r);
+    hull.lineTo(-0.72 * r, -0.28 * r);
+    hull.lineTo(-1.35 * r, (0.05 + w) * r);
+    hull.lineTo(-0.72 * r, 0.3 * r);
+    hull.lineTo(-1.0 * r, (0.85 - w) * r);
+    hull.lineTo(-0.3 * r, 0.62 * r);
+    hull.quadraticCurveTo(0.2 * r, 0.74 * r, 0.4 * r, 0.72 * r);
+    hull.quadraticCurveTo(1.05 * r, 0.62 * r, 1.15 * r, 0);
+    hull.closePath();
+    const A = { hull, x: 0.1 * r, y: 0, rad: 0.72 * r, rx: 0.8 * r, ry: 0.62 * r, rear: -0.75 * r, wid: 0.62 * r };
+    Art.under(ctx, A);
+    // chromatic split behind the body
+    ctx.save();
+    ctx.translate(0, f ? 1.6 : -1.2);
+    Art.stroke(ctx, hull, 'rgba(0,229,255,0.55)', lw, 0);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(0, f ? -1.4 : 1.2);
+    Art.stroke(ctx, hull, U.rgba(P.h, 0.6), lw, 0);
+    ctx.restore();
+    if (el) {
+      for (let s = -1; s <= 1; s += 2) {
+        const h = pPoly(r, [0.55, s * 0.55, -0.1, s * 1.12, 0.12, s * 0.62]);
+        Art.fill(ctx, h, 0.2 * r, s * 0.8 * r, 0.4 * r, 2);
+        Art.rim(ctx, h, lw * 0.8, GOLD);
+      }
+    }
+    // the body fades toward the tail
+    const g = ctx.createLinearGradient(1.15 * r, 0, -1.35 * r, 0);
+    g.addColorStop(0, P.tones[2]);
+    g.addColorStop(0.4, P.tones[0]);
+    g.addColorStop(1, U.rgba(P.tones[0], 0.15));
+    ctx.fillStyle = g;
+    ctx.fill(hull);
+    Art.skin(ctx, A);
+    // scanlines through the body
+    ctx.save();
+    ctx.clip(hull);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    for (let y = -r; y < r; y += 2.2) ctx.fillRect(-1.4 * r, y + (f ? 1.1 : 0), 2.6 * r, 0.9);
+    ctx.restore();
+    Art.rim(ctx, hull, lw);
+    for (let s = -1; s <= 1; s += 2) {
+      const eye = pPoly(r, [0.82, s * 0.08, 0.58, s * 0.34, 0.46, s * 0.24, 0.6, s * 0.1]);
+      ctx.fillStyle = '#000000';
+      ctx.fill(eye);
+      Art.stroke(ctx, eye, el ? GOLD : P.w, Math.max(0.8, r * 0.07), 4);
+    }
+    Art.stroke(ctx, pLine([0.95 * r, -0.12 * r, 0.88 * r, -0.04 * r, 0.96 * r, 0.03 * r, 0.88 * r, 0.1 * r]), P.w, 0.7, 3);
+    Art.glitch(ctx, (f ? 0.1 : -0.45) * r, 0.14 * r, (f ? -0.18 : 0.14) * r);
+    Art.over(ctx, A);
+  },
+
+  // shield pylon: node ring with arcing links around a faceted emitter crystal
+  pylon(ctx, r, c, f, el) {
+    const P = Art.P, lw = Art.lw(r);
+    const hull = pPoly(r, [0, -1.3, 0.55, 0, 0, 1.3, -0.55, 0]);
+    const A = { hull, x: 0, y: 0, rad: 0.6 * r, rx: 0.55 * r, ry: 1.1 * r, rear: -0.55 * r, wid: 0.5 * r };
+    Art.under(ctx, A);
+    const ring = new Path2D();
+    ring.arc(0, 0, 0.98 * r, 0, TAU);
+    ring.arc(0, 0, 0.78 * r, 0, TAU, true);
+    ctx.fillStyle = U.rgba(c, 0.07);
+    ctx.fill(pCirc(0, 0, 0.78 * r));
+    Art.fill(ctx, ring, 0, 0, 0.98 * r, 1);
+    Art.stroke(ctx, pCirc(0, 0, 0.88 * r), 'rgba(0,0,0,0.5)', 1, 0);
+    Art.rim(ctx, pCirc(0, 0, 0.98 * r), lw * 0.8, el ? GOLD : c);
+    Art.rim(ctx, pCirc(0, 0, 0.78 * r), lw * 0.5, U.rgba(c, 0.8));
+    // lightning between opposite node pairs, swapping each frame
+    const nodes = [];
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * TAU + Math.PI / 4;
+      nodes.push([Math.cos(a) * 0.88 * r, Math.sin(a) * 0.88 * r]);
+    }
+    const i0 = f ? 1 : 0, n0 = nodes[i0], n1 = nodes[i0 + 1];
+    const zz = [n0[0], n0[1]];
+    for (let j = 1; j < 5; j++) {
+      const q = j / 5, nx = -(n1[1] - n0[1]), ny = n1[0] - n0[0], o = (j & 1 ? 0.12 : -0.12);
+      zz.push(n0[0] + (n1[0] - n0[0]) * q + nx * o, n0[1] + (n1[1] - n0[1]) * q + ny * o);
+    }
+    zz.push(n1[0], n1[1]);
+    Art.stroke(ctx, pLine(zz), P.h, 0.8, 4);
+    for (let k = 0; k < 4; k++) {
+      const [x, y] = nodes[k], s = 0.13 * r;
+      const nd = pPoly(1, [x - s, y - s, x + s, y - s, x + s, y + s, x - s, y + s]);
+      Art.fill(ctx, nd, x, y, s, 2);
+      Art.stroke(ctx, nd, P.edges[0], 0.7, 0);
+      Art.lamp(ctx, x, y, s * 0.55, el ? GOLD : c, k === i0 || k === i0 + 1 ? 1 : 0.4);
+    }
+    // crystal: lit and shaded halves
+    ctx.fillStyle = P.tones[3];
+    ctx.fill(pPoly(r, [0, -1.3, 0.55, 0, 0, 1.3]));
+    ctx.fillStyle = P.tones[1];
+    ctx.fill(pPoly(r, [0, -1.3, -0.55, 0, 0, 1.3]));
+    Art.skin(ctx, A);
+    Art.stroke(ctx, pLine([0, -1.2 * r, 0, 1.2 * r]), U.rgba(P.spec, 0.45), 0.8, 0);
+    Art.rim(ctx, hull, lw);
+    for (let s = -1; s <= 1; s += 2) {
+      const cap = pPoly(r, [0, s * 1.3, 0.16, s * 0.95, -0.16, s * 0.95]);
+      ctx.fillStyle = el ? GOLD_DK : P.edges[0];
+      ctx.fill(cap);
+      Art.rim(ctx, cap, 0.7, el ? GOLD : c);
+    }
+    Art.lamp(ctx, 0, 0, (f ? 0.28 : 0.23) * r, c, f ? 1 : 0.8);
+    Art.over(ctx, A);
+  },
+
+  // parasite: wriggling segmented body, sucker mouth and sickle mandibles that snap shut
+  leech(ctx, r, c, f, el) {
+    const P = Art.P, lw = Art.lw(r);
+    const wig = f ? 1 : -1;
+    const segs = [[-1.02, 0.2 * wig, 0.26], [-0.7, -0.12 * wig, 0.36], [-0.3, 0.05 * wig, 0.46]];
+    const head = pEll(0.3 * r, 0, 0.5 * r, 0.5 * r);
+    const body = new Path2D();
+    body.addPath(head);
+    body.ellipse(segs[2][0] * r, segs[2][1] * r, segs[2][2] * 1.15 * r, segs[2][2] * r, 0, 0, TAU);
+    const A = { hull: body, x: 0.02 * r, y: 0, rad: 0.62 * r, rx: 0.8 * r, ry: 0.5 * r, rear: -0.74 * r, wid: 0.48 * r };
+    Art.under(ctx, A);
+    // one continuous body: soft dark outline round each segment, the neon only on the back ridge
+    for (let k = 0; k < 3; k++) {
+      const [sx, sy, sr] = segs[k];
+      if (el) Art.spike(ctx, sx * r - sr * 0.2 * r, sy * r, Math.PI + (k - 1) * 0.35, 0.34 * r, 0.09 * r, GOLD);
+      const seg = pEll(sx * r, sy * r, sr * 1.2 * r, sr * r);
+      ctx.strokeStyle = P.edges[0];
+      ctx.lineWidth = lw * 2;
+      ctx.stroke(seg);
+      Art.fill(ctx, seg, sx * r, sy * r, sr * r, k & 1 ? 1 : 0);
+      Art.stroke(ctx, seg, U.rgba(c, 0.55), lw * 0.6, 2);
+      Art.lamp(ctx, sx * r, sy * r, Math.max(0.7, sr * 0.28 * r), c, (k + f) & 1 ? 1 : 0.45);
+    }
+    // sickle mandibles: open on one frame, snapped shut on the other
+    for (let s = -1; s <= 1; s += 2) {
+      const tipY = (f ? 0.12 : 0.52) * s * r, tipX = (f ? 1.34 : 1.4) * r;
+      const m = new Path2D();
+      m.moveTo(0.56 * r, s * 0.28 * r);
+      m.quadraticCurveTo(1.12 * r, s * 0.76 * r, tipX, tipY);
+      m.quadraticCurveTo(1.0 * r, s * 0.48 * r, 0.62 * r, s * 0.08 * r);
+      m.closePath();
+      Art.fill(ctx, m, 1.0 * r, s * 0.4 * r, 0.4 * r, 2);
+      Art.rim(ctx, m, lw * 0.75, el ? GOLD : c);
+    }
+    ctx.strokeStyle = P.edges[0];
+    ctx.lineWidth = lw * 2;
+    ctx.stroke(head);
+    Art.fill(ctx, head, 0.3 * r, 0, 0.5 * r, 1);
+    Art.skin(ctx, A);
+    Art.groove(ctx, pEll(0.26 * r, 0, 0.3 * r, 0.38 * r), 0.9);
+    Art.rim(ctx, head, lw);
+    // round sucker mouth ringed with teeth
+    ctx.fillStyle = '#060802';
+    ctx.beginPath();
+    ctx.arc(0.68 * r, 0, 0.2 * r, 0, TAU);
+    ctx.fill();
+    Art.stroke(ctx, pCirc(0.68 * r, 0, 0.2 * r), P.tones[3], 0.8, 0);
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * TAU;
+      ctx.fillStyle = P.w;
+      ctx.beginPath();
+      ctx.arc(0.68 * r + Math.cos(a) * 0.13 * r, Math.sin(a) * 0.13 * r, Math.max(0.4, 0.035 * r), 0, TAU);
+      ctx.fill();
+    }
+    Art.lamp(ctx, 0.62 * r, 0, 0.06 * r, c, f ? 1 : 0.5);
+    Art.lamp(ctx, 0.3 * r, -0.28 * r, 0.085 * r, el ? GOLD : c);
+    Art.lamp(ctx, 0.3 * r, 0.28 * r, 0.085 * r, el ? GOLD : c);
+    Art.over(ctx, A);
+  },
+
+  // sentry: anchored hex base, domed head, shrouded twin barrels and a scanning sensor
+  turret(ctx, r, c, f, el) {
+    const P = Art.P, lw = Art.lw(r);
+    const hull = pNgon(0, 0, r, 6, 0);
+    const A = { hull, x: 0, y: 0, rad: 0.92 * r, rx: r, ry: 0.87 * r, rear: -r, wid: 0.87 * r };
+    Art.under(ctx, A);
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * TAU + Math.PI / 3, ca = Math.cos(a), sa = Math.sin(a);
+      const foot = pLine([ca * 0.8 * r - sa * 0.22 * r, sa * 0.8 * r + ca * 0.22 * r, ca * 1.15 * r - sa * 0.14 * r, sa * 1.15 * r + ca * 0.14 * r, ca * 1.15 * r + sa * 0.14 * r, sa * 1.15 * r - ca * 0.14 * r, ca * 0.8 * r + sa * 0.22 * r, sa * 0.8 * r - ca * 0.22 * r]);
+      foot.closePath();
+      Art.fill(ctx, foot, ca * r, sa * r, 0.25 * r, 1);
+      Art.rim(ctx, foot, 0.8, el ? GOLD : c);
+    }
+    Art.fill(ctx, hull, 0, 0, r, 0);
+    Art.skin(ctx, A);
+    Art.groove(ctx, pNgon(0, 0, 0.74 * r, 6, 0), 1);
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * TAU;
+      ctx.fillStyle = P.shine;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * 0.86 * r, Math.sin(a) * 0.86 * r, Math.max(0.5, 0.04 * r), 0, TAU);
+      ctx.fill();
+    }
+    Art.rim(ctx, hull, lw);
+    if (el) {
+      for (let s = -1; s <= 1; s += 2) {
+        const pod = pPoly(r, [-0.35, s * 0.46, 0.15, s * 0.46, 0.15, s * 0.72, -0.35, s * 0.72]);
+        Art.fill(ctx, pod, -0.1 * r, s * 0.59 * r, 0.3 * r, 2);
+        Art.rim(ctx, pod, 0.8, GOLD);
+        for (let j = 0; j < 2; j++) Art.lamp(ctx, 0.1 * r, s * (0.53 + j * 0.13) * r, 0.045 * r, GOLD);
+      }
+    }
+    // counterweight, barrels, shroud, dome
+    const cw = pPoly(r, [-0.66, -0.3, -0.3, -0.3, -0.3, 0.3, -0.66, 0.3]);
+    Art.fill(ctx, cw, -0.48 * r, 0, 0.3 * r, 1);
+    Art.groove(ctx, cw, 0.9);
+    for (let s = -1; s <= 1; s += 2) {
+      const y = s * 0.13 * r, bw = 0.075 * r;
+      const bar = pPoly(1, [0.3 * r, y - bw, 1.42 * r, y - bw, 1.42 * r, y + bw, 0.3 * r, y + bw]);
+      const cg = ctx.createLinearGradient(0, y - bw, 0, y + bw);
+      cg.addColorStop(0, P.edges[1]);
+      cg.addColorStop(0.4, P.tones[3]);
+      cg.addColorStop(1, P.edges[0]);
+      ctx.fillStyle = cg;
+      ctx.fill(bar);
+      Art.rim(ctx, bar, 0.7, el ? GOLD : c);
+      Art.lamp(ctx, 1.42 * r, y, bw * 0.7, c, 0.6);
+    }
+    const shroud = pPoly(r, [0.3, -0.3, 0.74, -0.26, 0.74, 0.26, 0.3, 0.3]);
+    Art.fill(ctx, shroud, 0.52 * r, 0, 0.3 * r, 1);
+    for (let k = 0; k < 3; k++) Art.groove(ctx, pLine([(0.42 + k * 0.1) * r, -0.22 * r, (0.42 + k * 0.1) * r, 0.22 * r]), 0.8);
+    Art.rim(ctx, shroud, 0.8, el ? GOLD : c);
+    const dome = pCirc(0, 0, 0.5 * r);
+    Art.fill(ctx, dome, 0, 0, 0.5 * r, 2);
+    Art.groove(ctx, pCirc(0, 0, 0.34 * r), 0.9);
+    Art.rim(ctx, dome, lw, el ? GOLD : c);
+    Art.lamp(ctx, 0.2 * r, -0.26 * r, 0.1 * r, c, f ? 1 : 0.35);
+    Art.lamp(ctx, 0.2 * r, 0.26 * r, 0.1 * r, c, f ? 0.35 : 1);
+    Art.over(ctx, A);
+  },
+
+  // sonic emitter: speaker cone in front, outgoing sound arcs, resonator pods and tail fins
+  howler(ctx, r, c, f, el) {
+    const P = Art.P, lw = Art.lw(r);
+    const hull = pCirc(0, 0, 0.8 * r);
+    const A = { hull, x: 0, y: 0, rad: 0.8 * r, rx: 0.8 * r, ry: 0.8 * r, rear: -0.8 * r, wid: 0.8 * r };
+    Art.under(ctx, A);
+    // sound arcs move outward between frames
+    for (let k = 0; k < 3; k++) {
+      const R = (0.95 + k * 0.4 + (f ? 0.14 : 0)) * r;
+      const arc = new Path2D();
+      arc.arc(-0.2 * r, 0, R, -0.8, 0.8);
+      ctx.globalAlpha = (0.85 - k * 0.25) * (f && k === 2 ? 0.6 : 1);
+      Art.stroke(ctx, arc, c, Math.max(1.2, r * 0.08) * (1 - k * 0.15), 4);
+      ctx.globalAlpha = 1;
+    }
+    for (let s = -1; s <= 1; s += 2) {
+      const fin = pPoly(r, [-0.45, s * 0.5, -1.18, s * 0.72, -0.95, s * 0.3, -0.7, s * 0.2]);
+      Art.fill(ctx, fin, -0.8 * r, s * 0.45 * r, 0.4 * r, 1);
+      Art.rim(ctx, fin, lw * 0.8, el ? GOLD : c);
+      if (el) Art.spike(ctx, -0.72 * r, s * 0.1 * r, Math.PI + s * 0.2, 0.46 * r, 0.1 * r, GOLD);
+    }
+    Art.fill(ctx, hull, 0, 0, A.rad, 0);
+    Art.skin(ctx, A);
+    // grille on the back half
+    ctx.save();
+    ctx.clip(hull);
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    for (let k = 0; k < 4; k++) ctx.fillRect((-0.72 + k * 0.1) * r, -0.3 * r, 0.05 * r, 0.6 * r);
+    ctx.restore();
+    Art.rim(ctx, hull, lw);
+    for (let s = -1; s <= 1; s += 2) {
+      const pod = pCirc(-0.12 * r, s * 0.76 * r, 0.2 * r);
+      Art.fill(ctx, pod, -0.12 * r, s * 0.76 * r, 0.2 * r, 2);
+      Art.rim(ctx, pod, lw * 0.7, el ? GOLD : c);
+      Art.lamp(ctx, -0.12 * r, s * 0.76 * r, 0.08 * r, c, f ? 1 : 0.5);
+    }
+    const bez = pCirc(0.2 * r, 0, 0.56 * r);
+    Art.fill(ctx, bez, 0.2 * r, 0, 0.56 * r, 1);
+    Art.rim(ctx, bez, lw * 0.8, el ? GOLD : c);
+    const cone = ctx.createRadialGradient(0.2 * r, 0, 0, 0.2 * r, 0, 0.46 * r);
+    cone.addColorStop(0, U.mix(c, '#000000', 0.2));
+    cone.addColorStop(0.35, '#07050f');
+    cone.addColorStop(0.8, P.tones[1]);
+    cone.addColorStop(1, P.tones[3]);
+    ctx.fillStyle = cone;
+    ctx.fill(pCirc(0.2 * r, 0, 0.46 * r));
+    Art.groove(ctx, pCirc(0.2 * r, 0, 0.34 * r), 0.9);
+    Art.groove(ctx, pCirc(0.2 * r, 0, 0.24 * r), 0.8);
+    Art.lamp(ctx, 0.2 * r, 0, (f ? 0.17 : 0.13) * r, c, f ? 1 : 0.7);
+    Art.over(ctx, A);
+  },
+
+  // null echo: a red hologram of the null boss figure with cape, arm blades and a chromatic split
+  clone(ctx, r, c, f, el) {
+    const P = Art.P, lw = Art.lw(r);
+    const body = pEll(-0.12 * r, 0, 0.5 * r, 0.9 * r);
+    const A = { hull: body, x: -0.12 * r, y: 0, rad: 0.7 * r, rx: 0.5 * r, ry: 0.9 * r, rear: -0.62 * r, wid: 0.9 * r };
+    Art.under(ctx, A);
+    const cw = f ? 0.08 : -0.04;
+    const cape = pPoly(r, [-0.5, -0.72, -1.3, -0.4 - cw, -0.98, 0, -1.3, 0.4 + cw, -0.5, 0.72]);
+    ctx.fillStyle = U.rgba(P.tones[0], 0.75);
+    ctx.fill(cape);
+    Art.rim(ctx, cape, lw * 0.7, U.rgba(c, 0.8));
+    const arms = new Path2D();
+    for (let s = -1; s <= 1; s += 2) {
+      arms.moveTo(-0.1 * r, s * 0.8 * r);
+      arms.lineTo(0.7 * r, s * 0.98 * r);
+      arms.lineTo(1.35 * r, s * 0.62 * r);
+    }
+    // chromatic ghosts of the outline
+    for (let k = 0; k < 2; k++) {
+      ctx.save();
+      ctx.translate(k ? 1.8 : -1.8, f ? 1 : -1);
+      const col = k ? U.rgba(P.h, 0.5) : 'rgba(0,229,255,0.45)';
+      Art.stroke(ctx, body, col, lw, 0);
+      Art.stroke(ctx, arms, col, lw, 0);
+      ctx.restore();
+    }
+    Art.limb(ctx, arms, lw * 2, el ? GOLD : c);
+    Art.fill(ctx, body, -0.12 * r, 0, 0.9 * r, 0);
+    Art.skin(ctx, A);
+    ctx.save();
+    ctx.clip(body);
+    ctx.fillStyle = U.rgba(c, 0.16);
+    for (let y = -r; y < r; y += 2.4) ctx.fillRect(-r, y + (f ? 1.2 : 0), 2 * r, 1);
+    ctx.restore();
+    Art.rim(ctx, body, lw, el ? GOLD : c);
+    const head = pCirc(0.3 * r, 0, 0.36 * r);
+    Art.fill(ctx, head, 0.3 * r, 0, 0.36 * r, 2);
+    Art.rim(ctx, head, lw, el ? GOLD : c);
+    Art.stroke(ctx, pLine([0.42 * r, -0.2 * r, 0.56 * r, 0, 0.42 * r, 0.2 * r]), P.w, Math.max(1, r * 0.06), 4);
+    Art.lamp(ctx, 0.46 * r, 0, 0.1 * r, '#ffffff');
+    Art.glitch(ctx, (f ? 0.3 : -0.55) * r, 0.12 * r, (f ? 0.14 : -0.1) * r);
+    Art.over(ctx, A);
   },
 };
