@@ -115,6 +115,7 @@ Ein erfüllter Auftrag bringt Datensplitter, Erfahrung, Leben und bei den schwer
 - **5 Bosse** mit Intro, angekündigten Angriffen, Phasenwechseln und Todessequenz
 - **6 zufällig erzeugte Bezirke** mit eigener Optik, eigenem Wetter und eigener Gegnermischung
 - **4 spielbare Charaktere**: UNIT-07, KIRA (Sieg über den Wächter), TITAN (Sieg über den Schwarmgeist) und VESPER (Sieg über HALO)
+- **Chassis, das mitwächst**: Jeder Charakter wird ab Stufe 5, 10, 15 … 35 zu einem neuen Modell (MK I bis MK VIII) mit Schulterpanzern, Flossen, Flügeln, Energieadern und am Ende einem Halo. Die Stufen dazwischen leuchten als Punkte um den Kern auf. Jede Waffe sitzt sichtbar am Chassis, wächst mit ihrer Stufe und verwandelt sich bei der Entwicklung
 - **6 aktive Fähigkeiten**: EMP-Stoß, Blinkschlag, Festungsprotokoll, Nanitenschub, Zeitdehnung, Orbitalschlag
 - **17 permanente Upgrades** sowie Waffen und Fähigkeiten, gekauft mit Datensplittern
 - **8 Auftragstypen**, die als freiwillige Nebenaufgaben auf Zeit in jeden Bezirk fallen
@@ -223,6 +224,8 @@ nullwave/
 │   ├── projectiles.js  Projektile von Spieler und Gegnern
 │   ├── player.js       Bewegung, Dash, Fähigkeiten, Schaden
 │   ├── weapons.js      die 8 Waffen und ihre Entwicklungen
+│   ├── chassis.js      Aussehen der Spielfigur: 8 Modelle, die mit den Stufen wachsen
+│   ├── armory.js       Waffenmodelle, die sichtbar am Chassis sitzen
 │   ├── upgrades.js     Upgrade-Pool und Seltenheiten
 │   ├── contracts.js    freiwillige Aufträge auf Zeit während eines Runs
 │   ├── anomalies.js    Risiko-Modifikatoren pro Bezirk

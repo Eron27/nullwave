@@ -572,6 +572,12 @@ b { font-weight: 700; }
 .char-card .portrait { height: 150px; }
 .char-card .portrait img { width: 124px; height: 124px; }
 .char-card.locked .portrait img { filter: brightness(0.25) grayscale(1); animation: none; }
+.evo-strip { display: flex; align-items: center; justify-content: center; gap: 4px; margin: -6px 0 4px; }
+.evo-strip figure { margin: 0; display: flex; flex-direction: column; align-items: center; }
+.evo-strip img { width: 52px; height: 52px; }
+.evo-strip figcaption { font-family: var(--mono); font-size: 10px; letter-spacing: 1px; color: var(--muted); }
+.evo-strip i { font-style: normal; color: var(--c); opacity: 0.7; margin-bottom: 14px; }
+.char-card.locked .evo-strip img { filter: brightness(0.25) grayscale(1); }
 .char-card .btn { margin-top: auto; }
 
 .stat { display: grid; grid-template-columns: 86px 1fr; align-items: center; gap: 10px; font-family: var(--mono); font-size: 11px; letter-spacing: 2px; color: var(--muted); }

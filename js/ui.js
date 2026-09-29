@@ -40,6 +40,12 @@ const Icons = {
   },
 
   draw(g, key, color) {
+    // operatives are drawn with their real chassis, 'c:<id>:<model>' picks a later model
+    if (key.startsWith('c:')) {
+      const parts = key.split(':');
+      Chassis.drawPortrait(g, parts[1], Number(parts[2]) || 0);
+      return;
+    }
     const P = (pts, fill) => this.poly(g, pts, fill);
     const line = (x1, y1, x2, y2) => { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
     const circle = (x, y, r, fill) => { g.beginPath(); g.arc(x, y, r, 0, TAU); if (fill) g.fill(); else g.stroke(); };
@@ -71,20 +77,6 @@ const Icons = {
         g.lineWidth = 3;
         for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(0, 0, 10 + k * 8, k, k + 3.6); g.stroke(); }
         g.fillStyle = '#000'; g.shadowBlur = 0; circle(0, 0, 7, true);
-        break;
-      case 'c:unit07': {
-        const pts = [];
-        for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU + Math.PI / 6; pts.push([Math.cos(a) * 20, Math.sin(a) * 20]); }
-        g.fillStyle = '#0b1830'; P(pts, true); P(pts); g.fillStyle = color; g.fillRect(6, -4, 24, 8); circle(0, 0, 6, true);
-        break;
-      }
-      case 'c:kira':
-        g.fillStyle = '#1d0a24'; P([[26, 0], [-16, 18], [-7, 0], [-16, -18]], true); P([[26, 0], [-16, 18], [-7, 0], [-16, -18]]);
-        line(4, 11, 30, 7); line(4, -11, 30, -7); g.fillStyle = color; circle(2, 0, 5, true);
-        break;
-      case 'c:titan':
-        g.fillStyle = '#231a0a'; g.fillRect(-20, -20, 40, 40); g.strokeRect(-20, -20, 40, 40);
-        g.fillStyle = color; g.fillRect(8, -14, 22, 8); g.fillRect(8, 6, 22, 8); circle(-2, 0, 6, true);
         break;
       case 'a:emp': case 'emp':
         circle(0, 0, 6, true); g.lineWidth = 3; circle(0, 0, 16); g.lineWidth = 2; circle(0, 0, 26); break;
@@ -710,6 +702,7 @@ const UI = {
       const bar = (label, v) => '<div class="stat"><span>' + label + '</span><div class="statbar"><i style="width:' + Math.round(v * 100) + '%;background:' + c.color + '"></i></div></div>';
       html += '<div class="char-card ' + (selected ? 'selected ' : '') + (unlocked ? '' : 'locked') + '" style="--c:' + c.color + '">' +
         '<div class="portrait"><img src="' + Icons.url('c:' + c.id, c.color, 160) + '" alt=""></div>' +
+        '<div class="evo-strip" title="' + Lang.t('ui.evoNote') + '">' + [0, 4, 7].map(k => '<figure><img src="' + Icons.url('c:' + c.id + ':' + k, c.color, 96) + '" alt=""><figcaption>' + CHASSIS_MK[k] + '</figcaption></figure>').join('<i>›</i>') + '</div>' +
         '<h3>' + c.name + '</h3><div class="sub">' + c.title + '</div><p>' + c.desc + '</p>' +
         bar(Lang.t('ui.barArmor'), c.bars.hp) + bar(Lang.t('ui.barSpeed'), c.bars.speed) + bar(Lang.t('ui.barCrit'), c.bars.crit) + bar(Lang.t('ui.barPower'), c.bars.power) +
         '<ul class="traits">' + c.traits.map(t => '<li>' + t + '</li>').join('') + '</ul>' +
@@ -1133,6 +1126,8 @@ const UI = {
     this.text(ctx, Lang.t('lv.short'), 62, 56, 11, '#8fa6c8', 'center', 700, FONT_MONO);
     this.text(ctx, String(p.level), 62, 76, 24, '#ffffff', 'center', 800, FONT_MONO);
     this.text(ctx, p.char.name, 108, 40, 14, cc, 'left', 800, FONT_MONO);
+    // the chassis model, it changes every five levels
+    this.text(ctx, CHASSIS_MK[Chassis.tier(p.level)], 352, 40, 12, '#8fa6c8', 'right', 700, FONT_MONO);
 
     const lowHp = p.hp / st.maxHp < 0.3;
     const hx = 108, hy = 54, hw = 244, hh = 18;

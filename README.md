@@ -116,6 +116,7 @@ Completing one pays Data Shards, experience, health and, on the harder jobs, a S
 - **5 multi-attack bosses** with introductions, telegraphed attacks, phase transitions and death sequences
 - **6 procedurally generated districts** with their own visuals, weather and enemy mix
 - **4 playable characters**: UNIT-07, KIRA (defeat The Warden), TITAN (defeat The Swarm Mind) and VESPER (defeat HALO)
+- **A chassis that grows with you**: every character turns into a new model at level 5, 10, 15 … 35 (MK I to MK VIII) with shoulder armour, fins, wings, energy veins and finally a halo. The levels between light up as pips around the core. Every weapon sits visibly on the chassis, grows with its level and transforms when it evolves
 - **6 active abilities**: EMP Burst, Blink Strike, Fortress Protocol, Nanite Surge, Time Dilation, Orbital Strike
 - **17 permanent upgrades**, weapon and ability unlocks bought with Data Shards
 - **19 achievements** and a statistics screen
@@ -224,6 +225,8 @@ nullwave/
 │   ├── projectiles.js  player and enemy projectiles
 │   ├── player.js       player movement, dash, abilities, damage
 │   ├── weapons.js      the 8 weapons and their evolutions
+│   ├── chassis.js      how the player looks: 8 models that grow with the level
+│   ├── armory.js       weapon models mounted visibly on the chassis
 │   ├── upgrades.js     level-up upgrade pool and rarity rolls
 │   ├── contracts.js    optional timed side contracts during a run
 │   ├── anomalies.js    per-district risk/reward modifiers

@@ -63,6 +63,9 @@ class Player {
     this.bob = 0;
     this.lowHpBeep = 0;
     this.supportDrones = [];
+    // the level the chassis last showed (-1 until the first step, so restored and quick-start levels skip the flourish)
+    this.lookLevel = -1;
+    this.lookFx = 0;
   }
 
   static xpFor(level) {
@@ -199,7 +202,7 @@ class Player {
       // a ghost every other 60 fps frame at any refresh rate; 1.9 frames keeps timer jitter from skipping one
       if (this.afterT <= 0) {
         this.afterT += 1.9 / PLAYER_FX_FPS;
-        this.afterimages.push({ x: this.x, y: this.y, life: 0.25 });
+        this.afterimages.push({ x: this.x, y: this.y, life: 0.25, a: this.aim });
       }
       this.afterT -= dt;
       if (this.has('phasedash')) {
@@ -280,6 +283,7 @@ class Player {
       }
     }
     this.bob += dt * (this.moving ? 12 : 3);
+    Chassis.update(this, g, dt);
   }
 
   dash(ix, iy, g) {
@@ -341,7 +345,7 @@ class Player {
         }
         this.critT = 2;
         g.damageEnemiesOnSegment(sx, sy, tx, ty, 48, (40 + lvl * 7) * s.dmg, { source: 'ability', kb: 260, color: a.color });
-        for (let k = 0; k <= 8; k++) this.afterimages.push({ x: U.lerp(sx, tx, k / 8), y: U.lerp(sy, ty, k / 8), life: 0.12 + k * 0.02 });
+        for (let k = 0; k <= 8; k++) this.afterimages.push({ x: U.lerp(sx, tx, k / 8), y: U.lerp(sy, ty, k / 8), life: 0.12 + k * 0.02, a: ang });
         this.x = tx;
         this.y = ty;
         this.vx = Math.cos(ang) * 300;
@@ -456,96 +460,10 @@ class Player {
   }
 
   draw(ctx, g) {
-    const c = this.char, t = g.time, r = this.r;
-    ctx.globalCompositeOperation = 'lighter';
-    const glow = Glow.get(c.color);
-    for (const a of this.afterimages) {
-      ctx.globalAlpha = (a.life / 0.25) * 0.5;
-      ctx.drawImage(glow, a.x - r * 2, a.y - r * 2, r * 4, r * 4);
-    }
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
+    Chassis.drawGhosts(ctx, this);
     if (this.dead) return;
-
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.beginPath();
-    ctx.ellipse(this.x + 4, this.y + r * 0.95, r * 1.15, r * 0.45, 0, 0, TAU);
-    ctx.fill();
-
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.55;
-    ctx.drawImage(Glow.soft(c.color), this.x - r * 3.5, this.y - r * 3.5, r * 7, r * 7);
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
-
-    const blink = this.invuln > 0 && this.dashT <= 0 && Math.floor(t * 22) % 2 === 0;
-    ctx.save();
-    ctx.translate(this.x, this.y);
-    if (blink) ctx.globalAlpha = 0.45;
-
-    const pulse = 0.75 + 0.25 * Math.sin(t * 6);
-    if (c.id === 'kira') {
-      ctx.rotate(this.aim);
-      ctx.fillStyle = '#1d0a24';
-      ctx.beginPath();
-      ctx.moveTo(r * 1.35, 0);
-      ctx.lineTo(-r * 0.8, r * 0.9);
-      ctx.lineTo(-r * 0.35, 0);
-      ctx.lineTo(-r * 0.8, -r * 0.9);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = c.color;
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-      ctx.strokeStyle = c.accent;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(r * 0.2, r * 0.55);
-      ctx.lineTo(r * 1.55, r * 0.35);
-      ctx.moveTo(r * 0.2, -r * 0.55);
-      ctx.lineTo(r * 1.55, -r * 0.35);
-      ctx.stroke();
-    } else if (c.id === 'titan') {
-      ctx.rotate(this.aim);
-      ctx.fillStyle = '#231a0a';
-      ctx.fillRect(-r * 0.9, -r * 0.9, r * 1.8, r * 1.8);
-      ctx.fillStyle = '#3a2a10';
-      ctx.fillRect(-r * 0.6, -r * 1.25, r * 1.1, r * 0.45);
-      ctx.fillRect(-r * 0.6, r * 0.8, r * 1.1, r * 0.45);
-      ctx.strokeStyle = c.color;
-      ctx.lineWidth = 3;
-      ctx.strokeRect(-r * 0.9, -r * 0.9, r * 1.8, r * 1.8);
-      ctx.fillStyle = c.accent;
-      ctx.fillRect(r * 0.4, -r * 0.55, r * 1.1, r * 0.34);
-      ctx.fillRect(r * 0.4, r * 0.21, r * 1.1, r * 0.34);
-    } else {
-      ctx.rotate(this.aim);
-      ctx.fillStyle = '#0b1830';
-      ctx.beginPath();
-      for (let k = 0; k < 6; k++) {
-        const a = (k / 6) * TAU + Math.PI / 6;
-        const px = Math.cos(a) * r, py = Math.sin(a) * r;
-        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = c.color;
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-      ctx.fillStyle = c.accent;
-      ctx.fillRect(r * 0.35, -3.5, r * 1.15, 7);
-      ctx.fillStyle = '#1a2d52';
-      ctx.fillRect(-r * 0.5, -r * 1.15, r * 0.8, r * 0.35);
-      ctx.fillRect(-r * 0.5, r * 0.8, r * 0.8, r * 0.35);
-    }
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = (blink ? 0.4 : 1) * pulse;
-    ctx.drawImage(glow, -r * 0.8, -r * 0.8, r * 1.6, r * 1.6);
-    if (this.hurtT > 0) {
-      ctx.globalAlpha = this.hurtT / 0.3;
-      ctx.drawImage(Glow.get('#ff2a55'), -r * 2.2, -r * 2.2, r * 4.4, r * 4.4);
-    }
-    ctx.restore();
+    Chassis.draw(ctx, this, g);
+    const t = g.time, r = this.r;
 
     if (this.shield > 0) {
       ctx.strokeStyle = '#7ad7ff';
