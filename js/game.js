@@ -1095,6 +1095,7 @@ const Game = {
   runEvent(ev) {
     const p = this.player, S = World.size;
     const ok = (x, y) => x > 70 && y > 70 && x < S - 70 && y < S - 70 && !World.circleBlocked(x, y, 16);
+    if (ev.kind === 'incident') { this.runIncident(ev.id); return; }
     if (ev.kind === 'ring') {
       for (let i = 0; i < ev.count; i++) {
         const a = (i / ev.count) * TAU;
@@ -1115,6 +1116,86 @@ const Game = {
       this.callout(Lang.t('msg.horde'), '#ff8a3d');
       AudioSys.play('charge');
     }
+  },
+
+  // district incidents: announced, they hurt the player moderately (a share of max hp, a dash or leaving the stripe
+  // avoids them) and hit the enemies too. runners only use a straight line with nothing built on it
+  runIncident(id) {
+    const p = this.player, S = World.size;
+    if (!p || p.dead) return;
+    const dmg = Math.round(p.stats.maxHp * 0.12), edmg = 60 * this.enemyHpScale();
+    let any = false;
+    if (id === 'train' || id === 'convoy') {
+      const hw = id === 'train' ? 32 : 25;
+      const L = this.freeLine(hw);
+      if (L) {
+        any = true;
+        Hazards.train(L[0], L[1], L[2], L[3], id === 'train'
+          ? { cars: 6, carLen: 120, width: hw * 2, speed: 1500, warn: 2, dmg, edmg: edmg * 3, color: '#3dd6ff' }
+          : { cars: 3, carLen: 80, width: hw * 2, speed: 1800, warn: 1.6, dmg, edmg: edmg * 2, color: '#ff2e88' });
+      }
+    } else if (id === 'crane') {
+      // a crane loses its load: a line of molten drops across the player's path
+      const a = Math.random() * TAU;
+      for (let k = -3; k <= 3; k++) {
+        const x = p.x + Math.cos(a) * k * 85, y = p.y + Math.sin(a) * k * 85;
+        if (x < 60 || y < 60 || x > S - 60 || y > S - 60) continue;
+        any = true;
+        Hazards.circle(x, y, 72, 1.3 + (k + 3) * 0.12, dmg, { both: true, edmg, color: '#ff7a1a', shake: 0.08 });
+      }
+    } else if (id === 'storm') {
+      for (let k = 0; k < 7; k++) {
+        const a = Math.random() * TAU, d = k === 0 ? 0 : U.rand(90, 320);
+        any = true;
+        Hazards.circle(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, 66, U.rand(1.1, 1.9), dmg, { both: true, edmg, beam: true, color: '#ffd23f', shake: 0.1 });
+      }
+    } else if (id === 'purge' || id === 'rift') {
+      // the floor itself turns hostile for a while: corrupted sectors in the data center, open rifts in the abyss
+      for (let k = 0; k < 4; k++) {
+        const vert = Math.random() < 0.5, w = vert ? 110 : 320, h = vert ? 320 : 110;
+        const x = U.clamp(p.x + U.rand(-360, 360) - w / 2, 40, S - 40 - w), y = U.clamp(p.y + U.rand(-260, 260) - h / 2, 40, S - 40 - h);
+        any = true;
+        Hazards.zone(x, y, w, h, 1.4 + k * 0.2, 6, dmg, { color: id === 'purge' ? '#2dffc4' : '#b84dff' });
+      }
+    }
+    if (!any) return;
+    this.banner(Lang.t('ev.' + id), Lang.t('ev.' + id + 'Sub'), World.d.pal.edge, 2.2);
+    AudioSys.play('alarm');
+  },
+
+  // a straight free stretch of at least 900 px near the player with room for a body of half width hw, preferring a
+  // laid track. the runner appears and vanishes at the ends of the stretch, so it never drives through a building
+  freeLine(hw) {
+    const p = this.player, S = World.size;
+    let best = null, bestD = Infinity;
+    const tryLine = (x1, y1, x2, y2) => {
+      const len = Math.hypot(x2 - x1, y2 - y1), dx = (x2 - x1) / len, dy = (y2 - y1) / len;
+      // the point of the line closest to the player, then outwards until something is in the way
+      const s0 = U.clamp((p.x - x1) * dx + (p.y - y1) * dy, 0, len);
+      const dist = Math.abs((p.x - x1) * -dy + (p.y - y1) * dx);
+      if (dist > 520 || dist >= bestD || World.circleBlocked(x1 + dx * s0, y1 + dy * s0, hw)) return;
+      let a = s0, b = s0;
+      while (a > 30 && !World.circleBlocked(x1 + dx * (a - 30), y1 + dy * (a - 30), hw)) a -= 30;
+      while (b < len - 30 && !World.circleBlocked(x1 + dx * (b + 30), y1 + dy * (b + 30), hw)) b += 30;
+      if (b - a < 900) return;
+      best = [x1 + dx * a, y1 + dy * a, x1 + dx * b, y1 + dy * b];
+      bestD = dist;
+    };
+    for (const d of World.decor) {
+      if (d.kind === 'lane' && d.x2 !== undefined && Math.hypot(d.x2 - d.x1, d.y2 - d.y1) > 900) tryLine(d.x1, d.y1, d.x2, d.y2);
+    }
+    for (let k = 0; k < 24 && !best; k++) {
+      const vert = k % 2 === 1, c = (vert ? p.x : p.y) + U.rand(-420, 420);
+      if (c > 80 && c < S - 80) tryLine(vert ? c : 0, vert ? 0 : c, vert ? c : S, vert ? S : c);
+    }
+    if (best && Math.random() < 0.5) best = [best[2], best[3], best[0], best[1]];
+    return best;
+  },
+
+  lineFree(x1, y1, x2, y2, hw) {
+    const n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 30);
+    for (let i = 0; i <= n; i++) if (World.circleBlocked(x1 + ((x2 - x1) * i) / n, y1 + ((y2 - y1) * i) / n, hw)) return false;
+    return true;
   },
 
   spawnElitePack(ev) {

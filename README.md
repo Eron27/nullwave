@@ -127,6 +127,7 @@ Completing one pays Data Shards, experience, health and, on the harder jobs, a S
 - **Changing splash lines** next to the menu logo: over 250 lines about the game, plus lines built from your own records, the clock and special days. None comes back before every other one was shown
 - **English and German interface**, picked from your browser language and switchable in Settings
 - **16:9, 21:9 (ultrawide) or fill-the-window** aspect ratio, an FPS limit, and nine graphics sliders including brightness, glow and render resolution
+- **District incidents**, three per district and announced: hover convoy in the streets, crane failure in the factory, trains on the sublevel tracks, corrupted sectors in the data center, ion storm on the spire, rifts in the abyss. They hurt you moderately (12 % HP, a dash saves you) and hit enemies too
 - **8 contract types** that drop into every district as optional timed side jobs
 - **8 Signal Anomalies** — a forced risk/reward choice at the start of every district after the first
 - **Seven effects quality tiers** from Minimal to High, plus AUTO: the game watches whether frames arrive late and steps effects and render resolution down in small steps on slow machines, and back up when there is room

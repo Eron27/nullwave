@@ -121,6 +121,7 @@ Ein erfüllter Auftrag bringt Datensplitter, Erfahrung, Leben und bei den schwer
 - **Chassis, das mitwächst**: Jeder Charakter wird ab Stufe 5, 10, 15 … 35 zu einem neuen Modell (MK I bis MK VIII) mit Schulterpanzern, Flossen, Flügeln, Energieadern und am Ende einem Halo. Die Stufen dazwischen leuchten als Punkte um den Kern auf. Jede Waffe sitzt sichtbar am Chassis, wächst mit ihrer Stufe und verwandelt sich bei der Entwicklung
 - **6 aktive Fähigkeiten**: EMP-Stoß, Blinkschlag, Festungsprotokoll, Nanitenschub, Zeitdehnung, Orbitalschlag
 - **17 permanente Upgrades** sowie Waffen und Fähigkeiten, gekauft mit Datensplittern
+- **Zwischenfälle pro Bezirk**, dreimal je Bezirk und angekündigt: Schwebe-Konvoi in den Straßen, Kran-Ausfall mit Schmelzgut in der Fabrik, Züge auf den Gleisen im Sublevel, verseuchte Sektoren im Rechenzentrum, Ionensturm am Spire, aufreißender Boden im Abyss. Sie treffen dich mäßig (12 % HP, ein Dash rettet dich) und erwischen auch Gegner
 - **8 Auftragstypen**, die als freiwillige Nebenaufgaben auf Zeit in jeden Bezirk fallen
 - **8 Signalanomalien** — eine erzwungene Risiko-Entscheidung zu Beginn jedes Bezirks ab dem zweiten
 - **Sieben Stufen für die Effektqualität** von Minimal bis Hoch, dazu AUTO: Das Spiel beobachtet, ob Bilder zu spät kommen, regelt Effekte und Renderauflösung auf langsamen Rechnern in kleinen Schritten herunter und geht wieder hoch, sobald Luft ist

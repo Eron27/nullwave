@@ -6,6 +6,7 @@ const HAZARD_FX_FPS = 60;
 
 const Hazards = {
   list: [],
+  uid: 0,
 
   clear() { this.list.length = 0; },
 
@@ -22,7 +23,7 @@ const Hazards = {
       color: o.color || '#ff2a55', friendly: !!o.friendly,
       sound: o.sound === undefined ? 'explosion' : o.sound,
       shake: o.shake === undefined ? 0.12 : o.shake,
-      onBlast: o.onBlast || null, beam: !!o.beam, noBlast: !!o.noBlast,
+      onBlast: o.onBlast || null, beam: !!o.beam, noBlast: !!o.noBlast, both: !!o.both, edmg: o.edmg || 0,
     });
   },
 
@@ -36,6 +37,17 @@ const Hazards = {
       kind: 'beam', owner: null, x: 0, y: 0, angle: 0, len: 900, width: 24, warm: 0.8, dur: 2,
       dmg: 20, rot: 0, color: '#ff2a55', offset: 0,
     }, o));
+  },
+
+  // a runner along a line (train, convoy, data packets): a warning stripe first, then a body that sweeps the whole
+  // line. it hurts the player once and pushes them aside, and runs over every enemy in its way once
+  train(x1, y1, x2, y2, o) {
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+    return this.add({
+      kind: 'train', x1, y1, dx: (x2 - x1) / len, dy: (y2 - y1) / len, len, uid: ++this.uid, horn: false,
+      warn: o.warn || 1.6, speed: o.speed || 1400, cars: o.cars || 5, carLen: o.carLen || 110, width: o.width || 70,
+      dmg: o.dmg || 15, edmg: o.edmg || 200, color: o.color || '#ffb627',
+    });
   },
 
   line(x1, y1, x2, y2, width, dur, color) {
@@ -64,9 +76,11 @@ const Hazards = {
         case 'circle':
           if (h.t >= h.delay) {
             if (h.dmg > 0) {
-              if (h.friendly) {
-                g.damageEnemiesInRadius(h.x, h.y, h.r, h.dmg, { source: 'ability', kb: 380, color: h.color });
-              } else if (p && U.dist2(p.x, p.y, h.x, h.y) < Math.pow(h.r + p.r * 0.4, 2)) {
+              // environment blasts (both) hurt the player and the enemies alike
+              if (h.friendly || h.both) {
+                g.damageEnemiesInRadius(h.x, h.y, h.r, h.both ? h.edmg : h.dmg, { source: 'ability', kb: 380, color: h.color });
+              }
+              if (!h.friendly && p && U.dist2(p.x, p.y, h.x, h.y) < Math.pow(h.r + p.r * 0.4, 2)) {
                 p.takeDamage(h.dmg, h);
               }
             }
@@ -106,6 +120,34 @@ const Hazards = {
             Particles.sparks(h.x + Math.cos(h.angle) * h.len, h.y + Math.sin(h.angle) * h.len, 1, h.color, null, TAU, 300, 0.25, 2);
           }
           if (h.t >= h.warm + h.dur) remove = true;
+          break;
+        }
+        case 'train': {
+          const run = (h.t - h.warn) * h.speed;
+          if (run > h.len + h.cars * h.carLen) { remove = true; break; }
+          if (run <= 0) break;
+          if (!h.horn) {
+            h.horn = true;
+            AudioSys.play('alarm');
+            g.shake(0.2);
+          }
+          const hs = Math.min(run, h.len), ts = Math.max(0, run - h.cars * h.carLen), hw = h.width / 2;
+          const ax = h.x1 + h.dx * ts, ay = h.y1 + h.dy * ts, bx = h.x1 + h.dx * hs, by = h.y1 + h.dy * hs;
+          if (p && U.pointSegDist2(p.x, p.y, ax, ay, bx, by) < Math.pow(hw + p.r * 0.6, 2) && p.takeDamage(h.dmg, h)) {
+            const side = (p.x - ax) * -h.dy + (p.y - ay) * h.dx >= 0 ? 1 : -1;
+            p.vx += -h.dy * side * 900;
+            p.vy += h.dx * side * 900;
+          }
+          // only the front car can meet an enemy first, the cars behind pass the same ground
+          const fs = Math.max(ts, hs - h.carLen);
+          const hits = g.enemiesOnSegment(h.x1 + h.dx * fs, h.y1 + h.dy * fs, bx, by, hw);
+          for (let k = 0; k < hits.length; k++) {
+            const e = hits[k];
+            if (e.isBoss || e.trainHit === h.uid) continue;
+            e.trainHit = h.uid;
+            const side = (e.x - ax) * -h.dy + (e.y - ay) * h.dx >= 0 ? 1 : -1;
+            g.damageEnemy(e, h.edmg, { source: 'explosion', kb: 700, dirX: -h.dy * side, dirY: h.dx * side, color: h.color });
+          }
           break;
         }
         case 'line':
@@ -248,9 +290,59 @@ const Hazards = {
   },
 
   // top layer: beams and shockwaves drawn above units
+  // warning stripe while it comes, then the cars: dark hulls with a neon outline, lit windows and headlights
+  drawTrain(ctx, h, t) {
+    const hw = h.width / 2, run = (h.t - h.warn) * h.speed;
+    ctx.save();
+    ctx.translate(h.x1, h.y1);
+    ctx.rotate(Math.atan2(h.dy, h.dx));
+    if (run <= 0) {
+      const k = h.t / h.warn, blink = Math.sin(t * (10 + 14 * k)) > 0 ? 1 : 0.45;
+      ctx.fillStyle = h.color;
+      ctx.globalAlpha = (0.06 + 0.1 * k) * blink;
+      ctx.fillRect(0, -hw, h.len, h.width);
+      ctx.globalAlpha = (0.4 + 0.5 * k) * blink;
+      ctx.strokeStyle = h.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, -hw); ctx.lineTo(h.len, -hw);
+      ctx.moveTo(0, hw); ctx.lineTo(h.len, hw);
+      ctx.stroke();
+    } else {
+      const glow = Glow.get(h.color);
+      for (let c = 0; c < h.cars; c++) {
+        const x1 = run - c * h.carLen, x0 = x1 - h.carLen + 10;
+        if (x1 < 0 || x0 > h.len) continue;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#0a0d18';
+        ctx.fillRect(x0, -hw, x1 - x0, h.width);
+        ctx.strokeStyle = h.color;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x0, -hw, x1 - x0, h.width);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = h.color;
+        ctx.globalAlpha = 0.55;
+        for (let w = x0 + 12; w < x1 - 18; w += 22) {
+          ctx.fillRect(w, -hw + 6, 12, 6);
+          ctx.fillRect(w, hw - 12, 12, 6);
+        }
+        if (c === 0) {
+          ctx.globalAlpha = 0.9;
+          ctx.drawImage(glow, x1 - 30, -hw - 10, 90, h.width + 20);
+        }
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    }
+    ctx.restore();
+  },
+
   drawHigh(ctx, t) {
     ctx.lineCap = 'round';
     for (const h of this.list) {
+      if (h.kind === 'train') {
+        this.drawTrain(ctx, h, t);
+        continue;
+      }
       if (h.kind === 'wave') {
         const fade = 1 - h.r / h.maxR;
         ctx.globalCompositeOperation = 'lighter';

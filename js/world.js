@@ -176,6 +176,14 @@ function hash01(seed, i) {
 // cosmetic emitters are tuned per 60 fps frame; rates scale with dt so every refresh rate looks the same
 const WORLD_FX_FPS = 60;
 
+// every district has its own environment incident, three times per district (Game.runIncident)
+const INCIDENTS = { streets: 'convoy', factory: 'crane', sublevel: 'train', datacenter: 'purge', spire: 'storm', abyss: 'rift' };
+for (const d of DISTRICTS) {
+  if (!Object.hasOwn(INCIDENTS, d.id)) continue;
+  for (const t of [100, 205, 290]) d.events.push({ t, kind: 'incident', id: INCIDENTS[d.id] });
+  d.events.sort((a, b) => a.t - b.t);
+}
+
 // floor pixels per chunk; the floor atlas holds the screen plus a ring of one chunk on every side
 const FLOOR_PC = 192;
 // the floor is painted at no more than this many floor pixels per world unit and scaled up on screen: on a 4k
