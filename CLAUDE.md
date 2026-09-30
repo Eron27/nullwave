@@ -169,6 +169,8 @@ Gemessen bei 1080p, höchster Stufe: CPU p50 1,3–2,1 ms pro Bild in allen Bezi
 0. Story-Kampagne pro Unit umsetzen: Konzept in `docs/story-konzept.md`, Datenschema in `docs/story-datenschema.md` (aus Budgetgründen gestoppt).
 1. CSP in Firefox testen (`file://` und `http://`); in Chrome und Safari/WebKit geprüft, Firefox war nicht installiert. Prüfen: Spiel startet per Doppelklick, keine „Content Security Policy“-Meldungen in der Konsole.
 
+Erledigt am 2026-09-29/30: Chassis mit 8 Modellen (MK I–VIII) und Aufbau-Animation, MK-Banner, Deflektorschild als Waben-Blase, Waffenmodelle am Bot (`armory.js`, Schüsse nur visuell ab Mündung), Gegner-Redesign mit Bezirks-Stilen, Boss-Redesign, Bezirks-Optik mit Boden-Atlas (4K-Fix: `FLOOR_MAX_S`, Ring-Vorzeichnen), Spielgefühl (Kill-/Pickup-Effekte, Karten-Animationen), Menü (Sprüche nach Stimmung, Menü-Sounds-Schalter), Tastenbelegung + Vollbild auf U, variierende Waffen-Sounds, Zwischenfälle pro Bezirk (`runIncident`, `Hazards.train`), feste Auflösung als Obergrenze für AUTO. Offen: Story-Kampagne (`docs/`), Boss-Zeichnung ~1 ms optimieren, echte GPU-Messung auf M3/4K/180 Hz.
+
 Erledigt am 2026-09-21/22: Splash-Feature, `jsconfig.json`, Tests + CI, Anomalie-Resume, „Nochmal“-Boni, Import-Verlust und -Härtung, Aufgeben im Sieg, `setPlaying`, Benchmark nur mit `?debug` und mit Bezirk 4/5, Bossname im HUD, Export-Hinweis, HP-Zahlen aus `ENEMY_DEFS`, toter Anomalie-Text, `explode`-Duplikat, Ziel blieb am Kartenrand hängen (Kamera-Nachlauf, `tests/aim.test.js`), Content Security Policy.
 
 ## Mit Auslöser (erst dann umsetzen)
