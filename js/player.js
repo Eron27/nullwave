@@ -71,6 +71,8 @@ class Player {
     this.morphFx = 0;
     this.pipT = 0;
     this.pipIdx = 0;
+    // seconds the model label in the hud keeps flashing after a new model
+    this.mkFlashT = 0;
     this.shieldUpT = 0;
     this.shieldBreakT = 0;
     this.shieldHitA = 0;

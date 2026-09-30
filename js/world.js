@@ -176,8 +176,13 @@ function hash01(seed, i) {
 // cosmetic emitters are tuned per 60 fps frame; rates scale with dt so every refresh rate looks the same
 const WORLD_FX_FPS = 60;
 
-// canvas pixels per floor chunk; the floor atlas holds the screen plus one chunk on every side
-const FLOOR_PC = 128;
+// floor pixels per chunk; the floor atlas holds the screen plus a ring of one chunk on every side
+const FLOOR_PC = 192;
+// the floor is painted at no more than this many floor pixels per world unit and scaled up on screen: on a 4k
+// canvas (scale 2.4) a full-resolution floor cost ~4x the chunk paints and the dark ground does not look sharper
+const FLOOR_MAX_S = 1.5;
+// time a frame may spend filling the ring ahead of the camera, so a dash lands on floor that is already painted
+const FLOOR_PREPAINT_MS = 1;
 
 // how far each decor kind paints beyond its box (curbs, glows, edge lines), so every chunk it touches draws it
 const DECOR_PAD = { slab: 10, lane: 92, cross: 4, puddle: 6, lampglow: 2, glyph: 44, plate: 8, stripes: 4, conveyor: 12, vent: 40, floor: 4, trench: 20, glitch: 20, tile: 32, rift: 26 };
@@ -1231,7 +1236,8 @@ const World = {
   // blits and only draws what moves on top, the old vector floor cost 350-1000 canvas calls per frame.
 
   ensureFloor(W, H, S) {
-    const pc = FLOOR_PC, nx = Math.ceil(W / pc) + 2, ny = Math.ceil(H / pc) + 2;
+    // + 3: the view can straddle one more chunk than it is wide, plus a ring chunk on both sides
+    const pc = FLOOR_PC, nx = Math.ceil(W / pc) + 3, ny = Math.ceil(H / pc) + 3;
     let fl = this.floor;
     if (!fl || fl.nx < nx || fl.ny < ny) {
       const cv = fl ? fl.cv : document.createElement('canvas');
@@ -3340,33 +3346,51 @@ const World = {
 
   drawGround(ctx, v) {
     const S = Game.scale || 1, W = ctx.canvas.width, H = ctx.canvas.height;
+    // floor pixels per world unit, and device pixels per floor pixel
+    const FS = Math.min(S, FLOOR_MAX_S), k = S / FS;
     const camX = (v.x0 + v.x1) / 2, camY = (v.y0 + v.y1) / 2;
     const tx = (VIEW_W / 2 - camX) * S, ty = (VIEW_H / 2 - camY) * S;
-    const fl = this.ensureFloor(W, H, S), pc = FLOOR_PC;
-    // the floor lands on whole device pixels (at most half a pixel off), so every blit is a plain copy
-    const X0 = -Math.round(tx), Y0 = -Math.round(ty);
-    const i0 = Math.floor(X0 / pc), i1 = Math.floor((X0 + W - 1) / pc);
-    const j0 = Math.floor(Y0 / pc), j1 = Math.floor((Y0 + H - 1) / pc);
+    const Wf = Math.ceil(W / k), Hf = Math.ceil(H / k);
+    const fl = this.ensureFloor(Wf, Hf, FS), pc = FLOOR_PC;
+    // at full resolution the floor lands on whole device pixels, so every blit is a plain copy; scaled up it keeps
+    // the exact offset instead, a rounded one would let the floor swim against the sprites
+    const X0 = k === 1 ? -Math.round(tx) : -tx / k, Y0 = k === 1 ? -Math.round(ty) : -ty / k;
+    const i0 = Math.floor(X0 / pc), i1 = Math.floor((X0 + Wf - 1) / pc);
+    const j0 = Math.floor(Y0 / pc), j1 = Math.floor((Y0 + Hf - 1) / pc);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) this.ensureChunk(fl, i, j);
-    // one column or row ahead in the direction of travel, two chunks a frame, so a chunk edge rarely costs a whole row
-    const mx = X0 - fl.lastX, my = Y0 - fl.lastY;
+    this.prepaintRing(fl, i0, i1, j0, j1, X0 - fl.lastX, Y0 - fl.lastY);
     fl.lastX = X0;
     fl.lastY = Y0;
-    let budget = 2;
-    if (mx !== 0) { const ii = mx > 0 ? i1 + 1 : i0 - 1; for (let j = j0; j <= j1 && budget > 0; j++) if (this.ensureChunk(fl, ii, j)) budget--; }
-    if (my !== 0) { const jj = my > 0 ? j1 + 1 : j0 - 1; for (let i = i0; i <= i1 && budget > 0; i++) if (this.ensureChunk(fl, i, jj)) budget--; }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    for (let y = Y0; y < Y0 + H;) {
-      const ay = ((y % fl.ah) + fl.ah) % fl.ah, h = Math.min(fl.ah - ay, Y0 + H - y);
-      for (let x = X0; x < X0 + W;) {
-        const ax = ((x % fl.aw) + fl.aw) % fl.aw, w = Math.min(fl.aw - ax, X0 + W - x);
-        ctx.drawImage(fl.cv, ax, ay, w, h, x - X0, y - Y0, w, h);
+    for (let y = Y0; y < Y0 + Hf;) {
+      const ay = ((y % fl.ah) + fl.ah) % fl.ah, h = Math.min(fl.ah - ay, Y0 + Hf - y);
+      for (let x = X0; x < X0 + Wf;) {
+        const ax = ((x % fl.aw) + fl.aw) % fl.aw, w = Math.min(fl.aw - ax, X0 + Wf - x);
+        ctx.drawImage(fl.cv, ax, ay, w, h, (x - X0) * k, (y - Y0) * k, w * k, h * k);
         x += w;
       }
       y += h;
     }
     ctx.setTransform(S, 0, 0, S, tx, ty);
     this.drawGroundFx(ctx, v);
+  },
+
+  // fills the ring of chunks around the view within a small time budget, the side the camera moves to first,
+  // so a dash in any direction finds its next column painted instead of painting a whole column in one frame
+  prepaintRing(fl, i0, i1, j0, j1, mx, my) {
+    const t0 = performance.now();
+    const firstX = mx >= 0 ? i1 + 1 : i0 - 1, secondX = mx >= 0 ? i0 - 1 : i1 + 1;
+    const firstY = my >= 0 ? j1 + 1 : j0 - 1, secondY = my >= 0 ? j0 - 1 : j1 + 1;
+    for (let pass = 0; pass < 4; pass++) {
+      const col = pass === 0 || pass === 2;
+      const line = pass === 0 ? firstX : pass === 1 ? firstY : pass === 2 ? secondX : secondY;
+      const a0 = col ? j0 - 1 : i0, a1 = col ? j1 + 1 : i1;
+      for (let a = a0; a <= a1; a++) {
+        if (col ? this.ensureChunk(fl, line, a) : this.ensureChunk(fl, a, line)) {
+          if (performance.now() - t0 > FLOOR_PREPAINT_MS) return;
+        }
+      }
+    }
   },
 
   // what moves on the floor: ripples, turning glyphs, belts, data packets, rift pulses; all additive

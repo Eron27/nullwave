@@ -1170,7 +1170,9 @@ const UI = {
     this.text(ctx, String(p.level), 62, 76, 24, '#ffffff', 'center', 800, FONT_MONO);
     this.text(ctx, p.char.name, 108, 40, 14, cc, 'left', 800, FONT_MONO);
     // the chassis model, it changes every five levels
-    this.text(ctx, CHASSIS_MK[Chassis.tier(p.level)], 352, 40, 12, '#8fa6c8', 'right', 700, FONT_MONO);
+    // a fresh model flashes in the operative's colour for a few seconds
+    const mkHot = p.mkFlashT > 0 && Math.sin(t * 12) > -0.3;
+    this.text(ctx, CHASSIS_MK[Chassis.tier(Chassis.lookOf(p))], 352, 40, mkHot ? 14 : 12, mkHot ? cc : '#8fa6c8', 'right', 800, FONT_MONO);
 
     const lowHp = p.hp / st.maxHp < 0.3;
     // juice: a hit knocks the bar sideways (screen shake setting) and flashes it (flashes setting)

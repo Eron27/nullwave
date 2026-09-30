@@ -1111,9 +1111,10 @@ const GOLD = '#ffc83d';
 const GOLD_DK = '#6e4508';
 
 // frame swaps per second of the two-frame animation (legs, rotors, flames, pulses)
+// two-frame flips above ~8 per second read as flicker, not motion, so fast movers stay at a calm step rate
 const SHAPE_FPS = {
-  crawler: 9, swarm: 14, drone: 18, tank: 7, bomber: 4, sniper: 3, shield: 2.5, teleporter: 5, necro: 3,
-  hunter: 12, mortar: 2, splitter: 3, wraith: 7, pylon: 4, leech: 7, turret: 2, howler: 5, clone: 8,
+  crawler: 6, swarm: 7, drone: 8, tank: 5, bomber: 3, sniper: 2.5, shield: 2, teleporter: 4, necro: 2.5,
+  hunter: 7, mortar: 2, splitter: 2.5, wraith: 5, pylon: 3, leech: 5, turret: 2, howler: 4, clone: 5,
 };
 
 // how far a shape's art can reach, in body radii, before district add-ons and glow; sizes the bake canvas

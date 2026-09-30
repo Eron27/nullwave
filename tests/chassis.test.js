@@ -28,11 +28,12 @@ test('the body grows with the model while the hitbox stays', () => {
 
 test('a restored level shows its model without the level-up flourish, a real level-up assembles the new model', () => {
   const { run } = load();
-  const G = run('Game'), C = run('Chassis'), F = run('FloatText');
+  const G = run('Game'), C = run('Chassis');
   G.startRun();
   const p = G.player;
   p.level = 23;
-  F.list.length = 0;
+  const F = { get list() { return G.banners.filter(b => /MK/.test(b.title)); } };
+  G.banners.length = 0;
   C.update(p, G, 1 / 60);
   assert.equal(p.lookLevel, 23);
   assert.equal(p.morphT, -1);
@@ -51,7 +52,8 @@ test('a restored level shows its model without the level-up flourish, a real lev
   assert.equal(p.morphT, -1);
   assert.equal(C.held, null);
   assert.equal(F.list.length, 1);
-  assert.match(F.list[0].text, /MK VI\b/);
+  assert.match(F.list[0].title, /MK VI\b/);
+  assert.ok(p.mkFlashT > 0, 'the hud label flashes');
 
   p.level = 26;
   C.update(p, G, 1 / 60);

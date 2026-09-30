@@ -836,6 +836,7 @@ const Chassis = {
       this.levelFx(p, g, to > from);
     }
     if (p.pipT > 0) p.pipT -= dt;
+    if (p.mkFlashT > 0) p.mkFlashT -= dt;
     if (p.shieldUpT > 0) p.shieldUpT -= dt;
     if (p.shieldBreakT > 0) p.shieldBreakT -= dt;
     if (p.morphT >= 0) this.morph(p, g, dt);
@@ -894,7 +895,9 @@ const Chassis = {
           Particles.sparks(x, y, 6, hot, Math.atan2(y - p.y, x - p.x), 0.9, 420, 0.4, 2);
         }
       }
-      FloatText.add(p.x, p.y - R * 2.4, Lang.t('msg.frameUp', { name: c.name, mk: CHASSIS_MK[tier] }), tier >= 7 ? d.ascend : c.color, 22, true);
+      // a banner, not floating text: in a crowded fight a number over the chassis went unnoticed
+      g.banner(Lang.t('msg.frameUp', { name: c.name, mk: CHASSIS_MK[tier] }), Lang.t('msg.frameUpSub'), tier >= 7 ? d.ascend : c.color, 2.6);
+      p.mkFlashT = 4;
       g.shake(0.22);
       g.flash(c.color, 0.1);
       AudioSys.play('portal');
