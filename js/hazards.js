@@ -44,7 +44,7 @@ const Hazards = {
   train(x1, y1, x2, y2, o) {
     const len = Math.hypot(x2 - x1, y2 - y1) || 1;
     return this.add({
-      kind: 'train', x1, y1, dx: (x2 - x1) / len, dy: (y2 - y1) / len, len, uid: ++this.uid, horn: false,
+      kind: 'train', x1, y1, dx: (x2 - x1) / len, dy: (y2 - y1) / len, len, uid: ++this.uid, horn: false, kills: 0,
       warn: o.warn || 1.6, speed: o.speed || 1400, cars: o.cars || 5, carLen: o.carLen || 110, width: o.width || 70,
       dmg: o.dmg || 15, edmg: o.edmg || 200, color: o.color || '#ffb627',
     });
@@ -124,7 +124,15 @@ const Hazards = {
         }
         case 'train': {
           const run = (h.t - h.warn) * h.speed;
-          if (run > h.len + h.cars * h.carLen) { remove = true; break; }
+          if (run > h.len + h.cars * h.carLen) {
+            // a runner that cleared a crowd gets its own shout-out
+            if (h.kills >= 5) {
+              g.callout(Lang.t('ev.runover', { n: h.kills }), h.color);
+              AudioSys.play('streak');
+            }
+            remove = true;
+            break;
+          }
           if (run <= 0) break;
           if (!h.horn) {
             h.horn = true;
@@ -147,6 +155,7 @@ const Hazards = {
             e.trainHit = h.uid;
             const side = (e.x - ax) * -h.dy + (e.y - ay) * h.dx >= 0 ? 1 : -1;
             g.damageEnemy(e, h.edmg, { source: 'explosion', kb: 700, dirX: -h.dy * side, dirY: h.dx * side, color: h.color });
+            if (e.dead) h.kills++;
           }
           break;
         }
