@@ -246,7 +246,6 @@ const Governor = {
   up(now, g) {
     const s = this.steps[this.steps.length - 1];
     const ceiling = g.autoCeiling();
-    const autoRes = SaveSystem.data.settings.resolution === 'auto';
     if (s && s.kind === 'pace') {
       if (now - this.pacedAt < 30000) return false;
       this.pace = 1;
@@ -258,7 +257,8 @@ const Governor = {
       this.settle(now);
     } else if (g.tier < ceiling) {
       g.setTier(g.tier + 1);
-    } else if (!s && autoRes && g.resTier < ceiling && g.renderWidth(ceiling) > g.renderWidth(g.resTier)) {
+    // a fixed resolution is a ceiling too (Game.renderWidth), so AUTO steps it down and back up the same way
+    } else if (!s && g.resTier < ceiling && g.renderWidth(ceiling) > g.renderWidth(g.resTier)) {
       if (now - this.lastRealloc < 2500) return false;
       g.setResTier(ceiling);
       this.lastRealloc = now;
@@ -276,7 +276,7 @@ const Governor = {
 
   // next lower resolution tier that really renders fewer pixels, or -1
   lowerRes(g) {
-    if (g.resTier <= 0 || SaveSystem.data.settings.resolution !== 'auto') return -1;
+    if (g.resTier <= 0) return -1;
     const w = g.renderWidth(g.resTier);
     for (let r = g.resTier - 1; r >= 0; r--) if (g.renderWidth(r) < w) return r;
     return -1;

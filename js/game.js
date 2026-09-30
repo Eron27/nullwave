@@ -258,8 +258,14 @@ const Game = {
   // the canvas renders at its own resolution and the browser scales it to the window
   renderWidth(r) {
     const res = SaveSystem.data.settings.resolution;
-    // a chosen resolution wins over the tier cap
-    if (res !== 'auto') return Math.max(320, Math.round(Number(res) / 2) * 2);
+    // a chosen resolution is the ceiling: the top tier renders it exactly, lower tiers step down in fine 7.5 % steps,
+    // so under load AUTO quality can drop a few pixels for a moment instead of dropping frames (4k at 180 hz on a
+    // laptop gpu). with fixed quality the tier never moves and the choice stays exact
+    if (res !== 'auto') {
+      const base = Math.max(320, Math.round(Number(res) / 2) * 2);
+      if (r >= QUALITY_TIERS.length - 1 || SaveSystem.data.settings.qualityMode === 'fixed') return base;
+      return Math.max(320, Math.round((base * (0.55 + 0.075 * r)) / 2) * 2);
+    }
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     let w = Math.min(Math.round(this.cssW * dpr), QUALITY_TIERS[r].width);
     // energy saving: beyond about 1.5 canvas pixels per css pixel the picture barely sharpens, but every pass fills more
