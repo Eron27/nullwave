@@ -266,6 +266,18 @@ const SPLASH_LINES = [
   ['Level-ups pausieren den Kampf. Lies die Karten.', 'Level-ups pause the fight. Read the cards.', 'tip'],
   ['Tiefere Bezirke, seltenere Karten.', 'Deeper districts deal rarer cards.', 'tip'],
   ['Frühe Level-ups bieten gern neue Waffen an.', 'Your first level-ups love offering new weapons.', 'tip'],
+  ['MK VIII ist kein Modell. Es ist eine Einstellung.', 'MK VIII is not a model. It is an attitude.', 'hope'],
+  ['Die Gleise im Sublevel sind nicht stillgelegt.', 'The sublevel tracks are not decommissioned.', 'combat'],
+  ['Der Zug hat Vorfahrt. Immer.', 'The train has right of way. Always.', 'funny'],
+  ['Dash durch den Zug. Sag später, es war Absicht.', 'Dash through the train. Claim it was the plan.', 'tip'],
+  ['Jede Waffe an deinem Chassis hat einen Namen. Du kennst ihn nur nicht.', 'Every gun on your chassis has a name. You just never asked.', 'lore'],
+  ['Das Schild zerbricht. Das ist sein Job.', 'The shield shatters. That is its job.', 'hope'],
+  ['Der Kran in der Fabrik hat seit Jahren keine Wartung gesehen.', 'The factory crane has not seen maintenance in years.', 'grim'],
+  ['Schmelzgut: heißer als deine Build-Idee.', 'Molten load: hotter than your build idea.', 'funny'],
+  ['Die Gegner im Abyss haben mehr Augen als nötig.', 'Abyss enemies have more eyes than strictly necessary.', 'grim'],
+  ['Taste U. Vollbild. Keine Fragen.', 'Press U. Fullscreen. No questions asked.', 'tip'],
+  ['Schrotflinte. Ratsch-klack. Du weißt, was kommt.', 'Shotgun. Rack-rack. You know what comes next.', 'combat'],
+  ['Konvoi-Fahrer bremsen nicht. Sie haben keine Bremsen.', 'Convoy drivers do not brake. They do not have brakes.', 'funny'],
 ];
 
 const Splash = {
