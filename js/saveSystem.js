@@ -45,6 +45,7 @@ const SaveSystem = {
         powerSaver: true,
         aspect: '16:9',
         language: '',
+        keys: Object.assign({}, KEY_DEFAULTS),
       },
       stats: {
         runs: 0,
@@ -176,6 +177,13 @@ const SaveSystem = {
     s.powerSaver = s.powerSaver !== false;
     if (!['16:9', '21:9', 'auto'].includes(s.aspect)) s.aspect = '16:9';
     if (!['', 'de', 'en'].includes(s.language)) s.language = '';
+    // a fresh object: only known actions, key codes as plain words, escape stays reserved for pause and cancel
+    const keys = {};
+    for (const a of Object.keys(KEY_DEFAULTS)) {
+      const v = s.keys && Object.hasOwn(s.keys, a) ? s.keys[a] : null;
+      keys[a] = typeof v === 'string' && /^[A-Za-z0-9]{1,24}$/.test(v) && v !== 'Escape' ? v : KEY_DEFAULTS[a];
+    }
+    s.keys = keys;
     // every graphics slider is a multiplier: 1 is the default, 0 is off, 2 is double
     if (typeof s.scanlines === 'boolean') s.scanlines = s.scanlines ? 1 : 0;
     if (Math.abs(s.scanlines - 0.55) < 0.001) s.scanlines = 1;

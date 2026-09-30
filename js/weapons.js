@@ -359,7 +359,7 @@ const Weapons = {
         }
         Weapons.muzzle(p, w, w.def.color, 4, base);
       }
-      AudioSys.play('rifle');
+      AudioSys.play('rifle', AudioSys.wopt(w));
     },
 
     shotgun(w, g, p) {
@@ -384,7 +384,7 @@ const Weapons = {
       p.vx -= Math.cos(p.aim) * 60;
       p.vy -= Math.sin(p.aim) * 60;
       g.shake(0.1);
-      AudioSys.play('shotgun');
+      AudioSys.play('shotgun', AudioSys.wopt(w));
     },
 
     railgun(w, g, p) {
@@ -414,7 +414,7 @@ const Weapons = {
       p.vx -= Math.cos(p.aim) * 150;
       p.vy -= Math.sin(p.aim) * 150;
       g.shake(0.22);
-      AudioSys.play('rail');
+      AudioSys.play('rail', AudioSys.wopt(w));
     },
 
     arc(w, g, p) {
@@ -430,7 +430,7 @@ const Weapons = {
         Weapons.chain(g, w, m[0], m[1], first, s.chains + st.projCount, dmg, s.jump * st.area, w.evolved);
       }
       if (!any) return false;
-      AudioSys.play('zap');
+      AudioSys.play('zap', AudioSys.wopt(w));
     },
 
     blackhole(w, g, p) {
@@ -477,7 +477,7 @@ const Weapons = {
       }
       Weapons.muzzle(p, w, w.def.color, 6, base);
     }
-    AudioSys.play('pistol');
+    AudioSys.play('pistol', AudioSys.wopt(w));
   },
 
   arcTarget(g, p, aim, range) {

@@ -45,6 +45,9 @@ Keine Installation, kein Konto, keine Internetverbindung nötig. Grafik, Sound u
 | **Leertaste** | Dash (dabei unverwundbar) |
 | **E** | Aktive Fähigkeit (kostet Energie, hat Abklingzeit) |
 | **P** / **Esc** | Pausemenü |
+| **U** | Vollbild an/aus, überall im Spiel und im Menü |
+
+Alle Tasten außer Esc und den Pfeiltasten lassen sich unter **Einstellungen → Tastenbelegung** ändern.
 | **1 – 4** | Upgrade-Karte wählen |
 | **R** | Karten neu würfeln (wenn freigeschaltet) |
 

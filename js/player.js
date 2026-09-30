@@ -197,6 +197,11 @@ class Player {
     }
 
     let ix = 0, iy = 0;
+    // the rebindable key sits in front of the fixed arrow key
+    PLAYER_KEYS.left[0] = Input.key('left');
+    PLAYER_KEYS.right[0] = Input.key('right');
+    PLAYER_KEYS.up[0] = Input.key('up');
+    PLAYER_KEYS.down[0] = Input.key('down');
     if (Input.anyDown(PLAYER_KEYS.left)) ix -= 1;
     if (Input.anyDown(PLAYER_KEYS.right)) ix += 1;
     if (Input.anyDown(PLAYER_KEYS.up)) iy -= 1;
@@ -205,7 +210,7 @@ class Player {
     if (il > 0) { ix /= il; iy /= il; }
     this.moving = il > 0;
 
-    if (Input.wasPressed('Space')) this.dashBuffer = 0.14;
+    if (Input.wasPressed(Input.key('dash'))) this.dashBuffer = 0.14;
 
     if (this.dashT > 0) {
       this.dashT -= dt;
@@ -241,7 +246,7 @@ class Player {
     World.resolveCircle(this);
     if (g.arena) g.clampToArena(this);
 
-    if (Input.wasPressed('KeyE')) this.useAbility(g);
+    if (Input.wasPressed(Input.key('ability'))) this.useAbility(g);
 
     if (this.fortressT > 0) {
       this.fortressT -= dt;

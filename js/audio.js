@@ -4,6 +4,8 @@
 // sound effects per second the shared budget allows, and how many may burst at once
 const VOICE_RATE = 45;
 const VOICE_BURST = 24;
+// sounds heard hundreds of times a run: every shot varies in pitch, level and brightness so volleys never repeat
+const SFX_WEAPON = new Set(['pistol', 'rifle', 'shotgun', 'rail', 'zap', 'blade', 'drone', 'missile', 'blackhole']);
 const SFX_PRIO = new Set(['levelup', 'select', 'uiHover', 'uiClick', 'uiBack', 'uiError', 'purchase', 'bossIntro', 'playerHurt', 'shieldBreak',
   'laserWarn', 'sniperAim', 'revive', 'warning', 'alarm', 'portal', 'phase', 'bossDeath', 'gameOver', 'victory', 'chest', 'ability']);
 
@@ -19,7 +21,13 @@ const AudioSys = {
   tokens: VOICE_BURST,
   tokenT: 0,
   // reusable options for sounds played per kill or pickup, so hot paths build no object
-  opt: { big: false, pitch: 0 },
+  opt: { big: false, pitch: 0, lvl: 1, evo: false },
+  // per-play variation read by tone and noise: pitch, gain and filter multipliers, and how often the sound played
+  pv: 1,
+  gv: 1,
+  lv: 1,
+  count: 0,
+  counts: Object.create(null),
 
   init() {
     if (this.ctx) return true;
@@ -104,16 +112,17 @@ const AudioSys = {
     const t0 = o.at !== undefined ? o.at : c.currentTime + (o.delay || 0);
     const osc = c.createOscillator();
     osc.type = o.type || 'sine';
-    osc.frequency.setValueAtTime(o.f, t0);
-    if (o.f2) osc.frequency.exponentialRampToValueAtTime(Math.max(1, o.f2), t0 + (o.slide || o.dur));
+    const pv = o.bus ? 1 : this.pv;
+    osc.frequency.setValueAtTime(o.f * pv, t0);
+    if (o.f2) osc.frequency.exponentialRampToValueAtTime(Math.max(1, o.f2 * pv), t0 + (o.slide || o.dur));
     if (o.detune) osc.detune.value = o.detune;
     const g = c.createGain();
-    this.env(g, t0, o.vol === undefined ? 0.2 : o.vol, o.attack || 0.004, o.dur);
+    this.env(g, t0, (o.vol === undefined ? 0.2 : o.vol) * (o.bus ? 1 : this.gv), o.attack || 0.004, o.dur);
     let node = osc;
     if (o.lp) {
       const fl = c.createBiquadFilter();
       fl.type = 'lowpass';
-      fl.frequency.setValueAtTime(o.lp, t0);
+      fl.frequency.setValueAtTime(o.lp * (o.bus ? 1 : this.lv), t0);
       if (o.lp2) fl.frequency.exponentialRampToValueAtTime(o.lp2, t0 + o.dur);
       fl.Q.value = o.q || 0.7;
       node.connect(fl);
@@ -133,11 +142,12 @@ const AudioSys = {
     src.loop = true;
     const fl = c.createBiquadFilter();
     fl.type = o.filter || 'lowpass';
-    fl.frequency.setValueAtTime(o.f || 2000, t0);
-    if (o.f2) fl.frequency.exponentialRampToValueAtTime(o.f2, t0 + o.dur);
+    const fv = o.bus ? 1 : this.lv;
+    fl.frequency.setValueAtTime((o.f || 2000) * fv, t0);
+    if (o.f2) fl.frequency.exponentialRampToValueAtTime(o.f2 * fv, t0 + o.dur);
     fl.Q.value = o.q || 0.8;
     const g = c.createGain();
-    this.env(g, t0, o.vol === undefined ? 0.2 : o.vol, o.attack || 0.004, o.dur);
+    this.env(g, t0, (o.vol === undefined ? 0.2 : o.vol) * (o.bus ? 1 : this.gv), o.attack || 0.004, o.dur);
     src.connect(fl);
     fl.connect(g);
     g.connect(o.bus || this.sfxBus);
@@ -166,30 +176,68 @@ const AudioSys = {
       this.tokens--;
     }
     this.lastPlayed[name] = now;
+    // menus stay exact, weapons vary most, everything else a little
+    const k = name.startsWith('ui') ? 0 : SFX_WEAPON.has(name) ? 1 : 0.5;
+    this.pv = 1 + (Math.random() * 2 - 1) * 0.055 * k;
+    this.gv = 1 + (Math.random() * 2 - 1) * 0.16 * k;
+    this.lv = 1 + (Math.random() * 2 - 1) * 0.25 * k;
+    this.count = this.counts[name] = (this.counts[name] || 0) + 1;
     try { def.fn(this, opts || {}); } catch (e) { /* ignore audio glitches */ }
+    this.pv = this.gv = this.lv = 1;
   },
+
+  // a weapon's options for its shot sound, reusing one object: higher levels and evolutions sound heavier
+  wopt(w) {
+    const o = this.opt;
+    o.big = false;
+    o.pitch = 0;
+    o.lvl = w ? w.level : 1;
+    o.evo = !!(w && w.evolved);
+    return o;
+  },
+
+  heavy(o) { return 1 - 0.035 * ((o.lvl || 1) - 1) - (o.evo ? 0.12 : 0); },
 };
 
 const SFX = {
-  pistol: { gap: 0.03, fn: (A) => {
-    A.tone({ type: 'square', f: 920, f2: 340, dur: 0.09, vol: 0.05, lp: 3000 });
-    A.tone({ type: 'sine', f: 1800, f2: 700, dur: 0.05, vol: 0.04 });
+  // weapons: the base shot plus layers that come and go (a mechanism click every few shots, a heavier body with
+  // level and evolution), so a long volley has a rhythm instead of one repeated tone
+  pistol: { gap: 0.03, fn: (A, o) => {
+    const h = A.heavy(o);
+    A.tone({ type: A.count % 3 ? 'square' : 'triangle', f: 920 * h, f2: 340 * h, dur: 0.09, vol: 0.05, lp: 3000 });
+    A.tone({ type: 'sine', f: 1800 * h, f2: 700 * h, dur: 0.05, vol: 0.04 });
+    if (A.count % 4 === 0) A.noise({ filter: 'highpass', f: 5200, dur: 0.025, vol: 0.035 });
+    if (o.evo) A.tone({ type: 'sine', f: 240, f2: 80, dur: 0.12, vol: 0.07 });
   } },
-  rifle: { gap: 0.045, fn: (A) => {
-    A.tone({ type: 'sawtooth', f: 1300 + Math.random() * 200, f2: 420, dur: 0.06, vol: 0.03, lp: 2600 });
+  rifle: { gap: 0.045, fn: (A, o) => {
+    const h = A.heavy(o);
+    A.tone({ type: A.count % 2 ? 'sawtooth' : 'square', f: (1300 + Math.random() * 200) * h, f2: 420 * h, dur: 0.06, vol: 0.03, lp: 2600 });
+    if (A.count % 5 === 0) A.noise({ filter: 'bandpass', f: 2600, dur: 0.04, vol: 0.035, q: 3 });
+    if (o.lvl >= 4 && A.count % 3 === 0) A.tone({ type: 'sine', f: 160, f2: 70, dur: 0.05, vol: 0.035 });
+    if (o.evo) A.tone({ type: 'sine', f: 2600, f2: 1900, dur: 0.04, vol: 0.016 });
   } },
-  shotgun: { gap: 0.08, fn: (A) => {
+  shotgun: { gap: 0.08, fn: (A, o) => {
+    const h = A.heavy(o);
     A.noise({ f: 3200, f2: 300, dur: 0.22, vol: 0.28 });
-    A.tone({ type: 'square', f: 180, f2: 55, dur: 0.14, vol: 0.1, lp: 900 });
+    A.tone({ type: 'square', f: 180 * h, f2: 55 * h, dur: 0.14, vol: 0.1, lp: 900 });
+    // the pump: a two-part mechanical rack after every blast
+    A.noise({ filter: 'bandpass', f: 1700, dur: 0.04, vol: 0.05, q: 4, delay: 0.2 });
+    A.noise({ filter: 'bandpass', f: 1200, dur: 0.05, vol: 0.05, q: 4, delay: 0.27 });
+    if (o.evo) A.tone({ type: 'sine', f: 90, f2: 32, dur: 0.3, vol: 0.18 });
   } },
-  rail: { gap: 0.1, fn: (A) => {
-    A.tone({ type: 'sawtooth', f: 180, f2: 2400, dur: 0.07, vol: 0.08, lp: 5000 });
+  rail: { gap: 0.1, fn: (A, o) => {
+    const h = A.heavy(o);
+    A.tone({ type: 'sawtooth', f: 180 * h, f2: 2400 * h, dur: 0.07, vol: 0.08, lp: 5000 });
     A.noise({ filter: 'highpass', f: 1200, f2: 5000, dur: 0.35, vol: 0.14, delay: 0.03 });
-    A.tone({ type: 'sine', f: 110, f2: 38, dur: 0.4, vol: 0.32, delay: 0.02 });
+    A.tone({ type: 'sine', f: 110 * h, f2: 38, dur: 0.4, vol: 0.32, delay: 0.02 });
+    // the coils recharging after the shot
+    A.tone({ type: 'sine', f: 300, f2: 900, dur: 0.5, vol: 0.02, delay: 0.25 });
+    if (o.evo) A.noise({ filter: 'bandpass', f: 700, f2: 200, dur: 0.5, vol: 0.12, q: 1.2, delay: 0.05 });
   } },
-  zap: { gap: 0.06, fn: (A) => {
-    A.tone({ type: 'square', f: 2200 + Math.random() * 600, f2: 260, dur: 0.14, vol: 0.05, lp: 6000 });
-    A.noise({ filter: 'bandpass', f: 4200, dur: 0.1, vol: 0.08, q: 2 });
+  zap: { gap: 0.06, fn: (A, o) => {
+    A.tone({ type: 'square', f: (2200 + Math.random() * 600) * A.heavy(o), f2: 260, dur: 0.14, vol: 0.05, lp: 6000 });
+    A.noise({ filter: 'bandpass', f: 3000 + Math.random() * 2400, dur: 0.1, vol: 0.08, q: 2 });
+    if (A.count % 3 === 0) A.noise({ filter: 'highpass', f: 6000, dur: 0.06, vol: 0.04, delay: 0.04 });
   } },
   blade: { gap: 0.07, fn: (A) => {
     A.tone({ type: 'triangle', f: 700 + Math.random() * 200, f2: 1100, dur: 0.05, vol: 0.035 });

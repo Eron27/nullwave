@@ -379,7 +379,7 @@ const Game = {
         break;
       case 'paused':
         // p always leaves the pause menu, escape steps back one screen at a time
-        if (Input.wasPressed('KeyP')) {
+        if (Input.wasPressed(Input.key('pause'))) {
           if (UI.modal.classList.contains('active')) UI.closeModal();
           else this.resume();
         } else if (Input.wasPressed('Escape')) {
@@ -798,8 +798,8 @@ const Game = {
   // ---------- main gameplay update ----------
 
   updatePlaying(rawDt) {
-    if (Input.wasPressed('KeyP') || Input.wasPressed('Escape')) { this.pause(); return; }
-    if (Input.wasPressed('KeyF')) {
+    if (Input.wasPressed(Input.key('pause')) || Input.wasPressed('Escape')) { this.pause(); return; }
+    if (Input.wasPressed(Input.key('autofire'))) {
       this.autoFire = !this.autoFire;
       this.callout(Lang.t(this.autoFire ? 'msg.autoFireOn' : 'msg.autoFireOff'), '#29e7ff');
     }

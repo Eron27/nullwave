@@ -417,10 +417,18 @@ const UI = {
         AudioSys.play('uiClick');
         this.build_settings();
         break;
+      case 'rebind':
+        Input.capture = el.dataset.bind;
+        this.buildKeys();
+        break;
+      case 'keys-reset':
+        SaveSystem.data.settings.keys = Object.assign({}, KEY_DEFAULTS);
+        SaveSystem.save();
+        this.buildKeys();
+        break;
       case 'fullscreen':
         AudioSys.play('uiClick');
-        if (document.fullscreenElement) document.exitFullscreen();
-        else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+        Input.toggleFullscreen();
         break;
       case 'reset-save':
         this.confirm(Lang.t('dlg.resetTitle'), Lang.t('dlg.resetText'), Lang.t('dlg.resetYes'), () => {
@@ -772,9 +780,50 @@ const UI = {
     }
   },
 
+  // short name of a key code for buttons and the hud, cached per language so the hud builds no strings per frame
+  keyLabels: {},
+  keyLabelLang: '',
+  keyLabel(code) {
+    if (this.keyLabelLang !== Lang.code) { this.keyLabels = {}; this.keyLabelLang = Lang.code; }
+    let s = this.keyLabels[code];
+    if (s !== undefined) return s;
+    const arrows = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
+    if (code === 'Space') s = Lang.t('hud.keySpace');
+    else if (Object.hasOwn(arrows, code)) s = arrows[code];
+    else s = code.replace(/^(Key|Digit|Numpad)/, '').replace(/(Left|Right)$/, '').toUpperCase();
+    this.keyLabels[code] = s;
+    return s;
+  },
+
+  // rows for every rebindable action; a click waits for the next key, escape cancels
+  buildKeys() {
+    const box = document.getElementById('keyBinds');
+    if (!box) return;
+    let html = '';
+    for (const a of Object.keys(KEY_DEFAULTS)) {
+      const waiting = Input.capture === a;
+      html += '<div class="set-row"><label>' + Lang.t('keys.' + a) + '</label><button class="btn small keybind' + (waiting ? ' on' : '') + '" data-action="rebind" data-bind="' + a + '">' +
+        (waiting ? Lang.t('keys.press') : this.keyLabel(Input.key(a))) + '</button></div>';
+    }
+    box.innerHTML = html + '<div class="set-row"><label></label><button class="btn small" data-action="keys-reset">' + Lang.t('keys.reset') + '</button></div>';
+  },
+
+  finishRebind(code) {
+    const a = Input.capture;
+    Input.capture = null;
+    if (a && code !== 'Escape' && /^[A-Za-z0-9]{1,24}$/.test(code)) {
+      SaveSystem.data.settings.keys[a] = code;
+      SaveSystem.save();
+      AudioSys.play('uiClick');
+    }
+    this.buildKeys();
+  },
+
   build_settings() {
     const st = SaveSystem.data.settings;
     const el = this.screens.settings;
+    Input.capture = null;
+    this.buildKeys();
     const box = document.getElementById('transferBox');
     if (box) { box.value = ''; box.hidden = true; }
     const tnote = document.getElementById('transferNote');
@@ -1279,9 +1328,9 @@ const UI = {
     // ability and dash
     const ab = ABILITIES[p.abilityId];
     const ax = VIEW_W / 2 - 86, ay = VIEW_H - 96;
-    this.cooldownBox(ctx, ax, ay, 74, Icons.canvas('a:' + p.abilityId, ab.color, 64), p.abilityCd / (ab.cd * st.abilityCd), p.energy >= cost, 'E', ab.color);
+    this.cooldownBox(ctx, ax, ay, 74, Icons.canvas('a:' + p.abilityId, ab.color, 64), p.abilityCd / (ab.cd * st.abilityCd), p.energy >= cost, this.keyLabel(Input.key('ability')), ab.color);
     const dashF = p.dashCd / st.dashCd;
-    this.cooldownBox(ctx, VIEW_W / 2 + 12, ay, 74, Icons.canvas('dash', cc, 64), dashF, true, Lang.t('hud.keySpace'), cc);
+    this.cooldownBox(ctx, VIEW_W / 2 + 12, ay, 74, Icons.canvas('dash', cc, 64), dashF, true, this.keyLabel(Input.key('dash')), cc);
 
     // boss bar
     const b = g.boss;
@@ -1424,8 +1473,9 @@ const UI = {
     if (run.time > dur) return;
     const alpha = Math.min(1, (dur - run.time) / 1.5, run.time / 0.6);
     ctx.globalAlpha = alpha * 0.92;
-    const items = [['WASD', Lang.t('hint.move')], [Lang.t('hint.keyMouse'), Lang.t('hint.aim')], [Lang.t('hint.keyLmb'), Lang.t('hint.fire')],
-      [Lang.t('hint.keySpace'), Lang.t('hint.dash')], ['E', Lang.t('hint.ability')], ['F', Lang.t('hint.autoFire')], ['ESC', Lang.t('hint.pause')]];
+    const K = (a) => this.keyLabel(Input.key(a));
+    const items = [[K('up') + K('left') + K('down') + K('right'), Lang.t('hint.move')], [Lang.t('hint.keyMouse'), Lang.t('hint.aim')], [Lang.t('hint.keyLmb'), Lang.t('hint.fire')],
+      [K('dash'), Lang.t('hint.dash')], [K('ability'), Lang.t('hint.ability')], [K('autofire'), Lang.t('hint.autoFire')], ['ESC', Lang.t('hint.pause')]];
     ctx.font = '700 12px ' + FONT_MONO;
     let total = 0;
     const widths = items.map(([k, v]) => { const w = ctx.measureText(k).width + ctx.measureText(v).width + 34; total += w; return w; });

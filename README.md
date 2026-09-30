@@ -47,6 +47,9 @@ Some browsers restrict pages opened directly from disk. In that case:
 | **Space** | Dash (you are invulnerable while dashing) |
 | **E** | Active ability (costs energy, has a cooldown) |
 | **P** / **Esc** | Pause menu |
+| **U** | Fullscreen on/off, anywhere in the game and menus |
+
+Every key except Esc and the arrow keys can be changed under **Settings → Controls**.
 | **1 – 4** | Choose an upgrade card |
 | **R** | Reroll upgrade cards (after unlocking rerolls) |
 
