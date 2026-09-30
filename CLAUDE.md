@@ -105,7 +105,7 @@ Arbeitsgrundlage für Claude-Code-Sessions. Spieleranleitung und Feature-Liste s
 | `js/saveSystem.js` | Load/Save, `merge` + `sanitize`, Migrationen, Export/Import-Code |
 | `js/quality.js` | Qualitätsstufen, Power Saver, `Governor`, `Refresh` |
 | `js/i18n.js` | `STRINGS_EN/DE`, `DATA_DE`, `CATS_DE`, `Lang` |
-| `js/splash.js` | Wechselnde Titelsprüche (271 Zeilen `[de, en, mood]`, Farbe nach Stimmung, dynamische Zeilen aus Stats/Uhrzeit, „Bag“-Rotation; ID = Hash des **englischen** Texts) |
+| `js/splash.js` | Wechselnde Titelsprüche (276 Zeilen `[de, en, mood]`, Farbe nach Stimmung, dynamische Zeilen aus Stats/Uhrzeit, „Bag“-Rotation; ID = Hash des **englischen** Texts) |
 | `js/utils.js` | `U` (Mathe), `makeRng(seed)`, `SpatialGrid`, `Coroutine`, `VIEW_W/H`, Fonts, `RARITY` |
 | `tests/` | `helpers.js` (lädt die Scripts in `node:vm`), `*.test.js` für Save, i18n, Upgrades, Kartentexte, Fortsetzen, Nochmal, Import, Aufgeben, Zielen |
 | `jsconfig.json` | Fasst `js/*.js` für den TypeScript-Server zusammen, damit Serena/Editor Verweise über Dateien finden. Keine Typprüfung, kein Build |

@@ -278,6 +278,11 @@ const SPLASH_LINES = [
   ['Taste U. Vollbild. Keine Fragen.', 'Press U. Fullscreen. No questions asked.', 'tip'],
   ['Schrotflinte. Ratsch-klack. Du weißt, was kommt.', 'Shotgun. Rack-rack. You know what comes next.', 'combat'],
   ['Konvoi-Fahrer bremsen nicht. Sie haben keine Bremsen.', 'Convoy drivers do not brake. They do not have brakes.', 'funny'],
+  ['Fahrplan des Sublevels: kommt, wenn du stehst.', 'Sublevel timetable: arrives whenever you stand still.', 'funny'],
+  ['Zwölf Gegner auf den Gleisen. Du nennst es Taktik.', 'Twelve enemies on the tracks. You call it tactics.', 'combat'],
+  ['Der Ionensturm hält nichts von Deckung.', 'The ion storm does not believe in cover.', 'grim'],
+  ['Irgendwo fährt ein Zug ohne Fahrgäste. Nur mit Absicht.', 'Somewhere a train runs without passengers. Only intent.', 'lore'],
+  ['Bitte zurücktreten. Die Türen schließen nicht.', 'Please stand back. The doors do not close.', 'glitch'],
 ];
 
 const Splash = {
