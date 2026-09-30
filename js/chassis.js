@@ -896,7 +896,14 @@ const Chassis = {
         }
       }
       // a banner, not floating text: in a crowded fight a number over the chassis went unnoticed
-      g.banner(Lang.t('msg.frameUp', { name: c.name, mk: CHASSIS_MK[tier] }), Lang.t('msg.frameUpSub'), tier >= 7 ? d.ascend : c.color, 2.6);
+      const last = tier === CHASSIS_TIERS.length - 1;
+      g.banner(Lang.t('msg.frameUp', { name: c.name, mk: CHASSIS_MK[tier] }), Lang.t(last ? 'msg.frameMaxSub' : 'msg.frameUpSub'), last ? d.ascend : c.color, last ? 4 : 2.6);
+      // the last model is the moment a run builds up to: a golden flash and the victory fanfare
+      if (last) {
+        g.flash(d.ascend, 0.3);
+        Particles.ring(p.x, p.y, R, R * 12, d.ascend, 0.9, 8);
+        AudioSys.play('victory');
+      }
       p.mkFlashT = 4;
       g.shake(0.22);
       g.flash(c.color, 0.1);
