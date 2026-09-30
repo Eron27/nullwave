@@ -145,6 +145,7 @@ const Hazards = {
             const side = (p.x - ax) * -h.dy + (p.y - ay) * h.dx >= 0 ? 1 : -1;
             p.vx += -h.dy * side * 900;
             p.vy += h.dx * side * 900;
+            g.callout(Lang.t(h.cars > 4 ? 'ev.hitTrain' : 'ev.hitConvoy'), h.color);
           }
           // only the front car can meet an enemy first, the cars behind pass the same ground
           const fs = Math.max(ts, hs - h.carLen);
