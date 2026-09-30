@@ -128,7 +128,7 @@ Arbeitsgrundlage für Claude-Code-Sessions. Spieleranleitung und Feature-Liste s
 - graphify-AST sieht keine Methoden in Objektliteralen und keine dateiübergreifenden Aufrufe (braucht eine ergänzende Extraktion).
 
 ## Performance (kein akutes Problem)
-Gemessen bei 1080p, höchster Stufe: CPU p50 1,3–2,1 ms pro Bild in allen Bezirken (Budget bei 120 Hz: 8,3 ms), 27-min-Soak ohne Leck. Seit 2026-09-29: Boden liegt als Kachel-Atlas vor (~12 MB bei 1080p, Menü-Skyline wird im Run freigegeben), Canvas-Aufrufe pro Bild dadurch 15–30 % weniger. Offen: Boss-Zeichnung kostet seit dem Redesign 2–4× (ca. 1 ms), p95 im Headless-Benchmark schwankt durch das Nachzeichnen von Boden-Kacheln; Spieler-Projektile weiter einzeln gezeichnet.
+Gemessen bei 1080p, höchster Stufe: CPU p50 1,3–2,1 ms pro Bild in allen Bezirken (Budget bei 120 Hz: 8,3 ms), 27-min-Soak ohne Leck. Seit 2026-09-29: Boden liegt als Kachel-Atlas vor (~12 MB bei 1080p, Menü-Skyline wird im Run freigegeben), Canvas-Aufrufe pro Bild dadurch 15–30 % weniger. Offen: Boss-Zeichnung kostet seit dem Redesign 2–4× (ca. 1 ms; die fünf größten Auren wurden danach um 30–50 % Fläche verkleinert), p95 im Headless-Benchmark schwankt durch das Nachzeichnen von Boden-Kacheln; Spieler-Projektile weiter einzeln gezeichnet.
 
 ---
 

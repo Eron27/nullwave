@@ -1508,7 +1508,7 @@ class SwarmMind extends BossBase {
 
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = alpha * (hot ? 0.55 : 0.42);
-    ctx.drawImage(Glow.soft(lit), e.x - r * 2.2, e.y - r * 2.2, r * 4.4, r * 4.4);
+    ctx.drawImage(Glow.soft(lit), e.x - r * 1.8, e.y - r * 1.8, r * 3.6, r * 3.6);
     // the pylons feed the shield along visible lines
     if (this.shielded) {
       ctx.globalAlpha = 0.35;
@@ -2183,7 +2183,8 @@ class NullBoss extends BossBase {
     BossArt.blit(ctx, BossArt.get(this, 'pool', r * 5, r * 5, r * 2.5, r * 2.5), e.x, e.y, (ph === 3 ? 1.3 : 1) * (1 + 0.05 * Math.sin(t * 2)));
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = alpha * 0.55;
-    ctx.drawImage(Glow.soft(main), e.x - r * 4.5, e.y - r * 4.5, r * 9, r * 9);
+    // aura sizes are fill cost at 4k: the soft sprite fades out towards its edge, so a tighter square loses little
+    ctx.drawImage(Glow.soft(main), e.x - r * 3.2, e.y - r * 3.2, r * 6.4, r * 6.4);
 
     ctx.save();
     ctx.translate(x, y);
@@ -2769,7 +2770,7 @@ class Conductor extends BossBase {
     ctx.rotate(face);
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = k * (0.3 + 0.1 * Math.sin(t * 6));
-    ctx.drawImage(Glow.soft('#3dd6ff'), -r * 1.8, -r * 1.1, r * 3.6, r * 2.2);
+    ctx.drawImage(Glow.soft('#3dd6ff'), -r * 1.5, -r * 0.95, r * 3, r * 1.9);
     // spectral wisps peel off the tail
     const wisp = Glow.soft('#8aeeff');
     for (let j = 0; j < 3; j++) {
@@ -3276,7 +3277,7 @@ class Halo extends BossBase {
     ctx.scale(sc, sc);
     this.gyro(ctx, r, k, false);
     ctx.globalAlpha = k * 0.4;
-    ctx.drawImage(Glow.soft('#ff5ad8'), -r * 2.2, -r * 2.2, r * 4.4, r * 4.4);
+    ctx.drawImage(Glow.soft('#ff5ad8'), -r * 1.8, -r * 1.8, r * 3.6, r * 3.6);
     ctx.globalCompositeOperation = 'source-over';
     // solar wings turn on their axle; a glint crosses them once a turn
     const spin = this.ringA * 0.25, psi = t * 0.7, flip = Math.cos(psi), fw = Math.max(0.1, Math.abs(flip));
@@ -3352,7 +3353,7 @@ class Halo extends BossBase {
     // while sentries stand, a gold barrier turns around the core
     if (e.shielded) {
       ctx.globalAlpha = 0.3;
-      ctx.drawImage(Glow.soft('#ffd23f'), -r * 1.5, -r * 1.5, r * 3, r * 3);
+      ctx.drawImage(Glow.soft('#ffd23f'), -r * 1.3, -r * 1.3, r * 2.6, r * 2.6);
       ctx.strokeStyle = '#ffd23f';
       ctx.globalAlpha = 0.85;
       ctx.lineWidth = 3.5;
