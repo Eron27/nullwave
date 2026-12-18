@@ -1,6 +1,6 @@
 # NULLWAVE: LAST SIGNAL
 
-A dark cyberpunk 2D top-down action roguelite that runs entirely in your browser.
+A dark cyberpunk 2D top-down action roguelite that runs entirely in your browser. It is built with vanilla JavaScript, Canvas 2D and Web Audio.
 
 **Deutsche Anleitung:** [README.de.md](README.de.md)
 
@@ -238,6 +238,18 @@ nullwave/
 ├── README.md
 └── README.de.md        german manual
 ```
+
+---
+
+## Tests
+
+Run the test suite with Node.js 22, the version used by the GitHub Actions workflow.
+
+```bash
+node --test
+```
+
+The tests in [tests/](tests/) cover mechanics such as aiming, upgrade choices and save imports.
 
 ---
 
